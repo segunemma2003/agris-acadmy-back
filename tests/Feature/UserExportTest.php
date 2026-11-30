@@ -62,4 +62,27 @@ class UserExportTest extends TestCase
         $this->assertTrue($admin->can('view', $mine), 'an admin can download an export another admin ran');
         $this->assertFalse(User::factory()->create(['role' => 'student'])->can('view', $mine));
     }
+
+    public function test_admin_bell_uses_its_own_table_and_learner_notifications_are_untouched(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        \Illuminate\Support\Facades\DB::table('notifications')->insert([
+            'user_id' => $admin->id, 'type' => 'course_added', 'title' => 'Learner notice', 'message' => 'x',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        // what an export does when it finishes
+        \Filament\Notifications\Notification::make()->title('Export completed')->sendToDatabase($admin);
+        $this->assertSame(1, $admin->adminNotifications()->count());
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs($admin);
+        Livewire::test(\App\Livewire\AdminDatabaseNotifications::class)
+            ->assertSuccessful()
+            ->call('markAllNotificationsAsRead')
+            ->call('clearNotifications');
+
+        $this->assertSame(0, $admin->adminNotifications()->count(), 'bell cleared');
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('notifications')->count(), 'learner notifications left alone');
+    }
 }

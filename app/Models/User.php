@@ -203,6 +203,18 @@ class User extends Authenticatable
         return $this->hasMany(Notification::class);
     }
 
+    /** Admin-panel notifications (export ready, …), kept apart from learner notifications. */
+    public function adminNotifications(): \Illuminate\Database\Eloquent\Relations\MorphMany
+    {
+        return $this->morphMany(AdminNotification::class, 'notifiable')->latest();
+    }
+
+    /** Laravel's database channel writes here, not into the learners' `notifications` table. */
+    public function routeNotificationForDatabase(): \Illuminate\Database\Eloquent\Relations\MorphMany
+    {
+        return $this->adminNotifications();
+    }
+
     // The organisation profile this user manages (role: organisation = internship host)
     /** Auto-generated CV (built when a course is completed). */
     public function cv(): \Illuminate\Database\Eloquent\Relations\HasOne
