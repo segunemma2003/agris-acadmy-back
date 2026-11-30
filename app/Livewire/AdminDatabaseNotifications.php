@@ -2,11 +2,15 @@
 
 namespace App\Livewire;
 
-use Filament\Notifications\Livewire\DatabaseNotifications;
+use Filament\Livewire\DatabaseNotifications;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
-/** The admin bell, reading admin_notifications instead of the learners' notifications table. */
+/**
+ * The admin bell. Filament's built-in bell reads $user->notifications(), which
+ * in this app is the learners' own notifications table; this one reads
+ * admin_notifications. Rendered in the top bar from AdminPanelProvider.
+ */
 class AdminDatabaseNotifications extends DatabaseNotifications
 {
     public function getNotificationsQuery(): Builder | Relation

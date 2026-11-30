@@ -42,9 +42,16 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->profile()
-            // Bell icon: "export completed — download" and other admin notices
-            ->databaseNotifications()
+            // Bell: "export completed — download" and other admin notices. Filament's
+            // built-in bell is off because it reads the learners' notifications table;
+            // ours (App\Livewire\AdminDatabaseNotifications) reads admin_notifications.
             ->databaseNotificationsPolling('30s')
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::GLOBAL_SEARCH_AFTER,
+                fn () => auth()->check()
+                    ? \Illuminate\Support\Facades\Blade::render('@livewire(\App\Livewire\AdminDatabaseNotifications::class)')
+                    : '',
+            )
             ->colors([
                 'primary' => Color::Green,
                 'gray' => Color::Slate,

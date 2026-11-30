@@ -83,6 +83,12 @@ class UserExportTest extends TestCase
             ->call('clearNotifications');
 
         $this->assertSame(0, $admin->adminNotifications()->count(), 'bell cleared');
+
+        // the bell in the admin top bar is ours, not Filament's built-in one
+        Filament::bootCurrentPanel();
+        $html = (string) \Filament\Support\Facades\FilamentView::renderHook(\Filament\View\PanelsRenderHook::GLOBAL_SEARCH_AFTER);
+        $this->assertStringContainsString('fi-topbar-database-notifications-btn', $html);
+        $this->assertFalse(Filament::getPanel('admin')->hasDatabaseNotifications(), 'built-in bell (learner table) stays off');
         $this->assertSame(1, \Illuminate\Support\Facades\DB::table('notifications')->count(), 'learner notifications left alone');
     }
 }
