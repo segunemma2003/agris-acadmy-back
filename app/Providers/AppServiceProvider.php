@@ -33,5 +33,8 @@ class AppServiceProvider extends ServiceProvider
         // Fix for MySQL/MariaDB "Specified key was too long" error
         // Set default string length to 191 for utf8mb4 compatibility
         Schema::defaultStringLength(191);
+
+        // Every admin can open and download any export, not only the one who ran it
+        \Illuminate\Support\Facades\Gate::policy(\Filament\Actions\Exports\Models\Export::class, \App\Policies\ExportPolicy::class);
     }
 }

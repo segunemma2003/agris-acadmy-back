@@ -42,6 +42,9 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->profile()
+            // Bell icon: "export completed — download" and other admin notices
+            ->databaseNotifications()
+            ->databaseNotificationsPolling('30s')
             ->colors([
                 'primary' => Color::Green,
                 'gray' => Color::Slate,
