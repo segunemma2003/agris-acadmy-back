@@ -90,5 +90,12 @@ class UserExportTest extends TestCase
         $this->assertStringContainsString('fi-topbar-database-notifications-btn', $html);
         $this->assertFalse(Filament::getPanel('admin')->hasDatabaseNotifications(), 'built-in bell (learner table) stays off');
         $this->assertSame(1, \Illuminate\Support\Facades\DB::table('notifications')->count(), 'learner notifications left alone');
+
+        // a page still holding Filament's own bell (opened before the fix) goes to ours too
+        \Filament\Notifications\Notification::make()->title('Another export')->sendToDatabase($admin);
+        $id = $admin->adminNotifications()->value('id');
+        Livewire::test('filament.livewire.database-notifications')->call('removeNotification', $id)->assertSuccessful();
+        $this->assertSame(0, $admin->adminNotifications()->count());
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('notifications')->count());
     }
 }

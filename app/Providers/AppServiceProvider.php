@@ -34,6 +34,13 @@ class AppServiceProvider extends ServiceProvider
         // Set default string length to 191 for utf8mb4 compatibility
         Schema::defaultStringLength(191);
 
+        // The admin bell must never touch the learners' `notifications` table. Pages
+        // opened before the custom bell (or anything naming Filament's bell) still
+        // call these component names, so point them at our admin_notifications bell.
+        foreach (['filament.livewire.database-notifications', 'database-notifications'] as $name) {
+            \Livewire\Livewire::component($name, \App\Livewire\AdminDatabaseNotifications::class);
+        }
+
         // Every admin can open and download any export, not only the one who ran it
         \Illuminate\Support\Facades\Gate::policy(\Filament\Actions\Exports\Models\Export::class, \App\Policies\ExportPolicy::class);
     }
