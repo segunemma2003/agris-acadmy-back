@@ -53,7 +53,7 @@ class ListUsers extends ListRecords
 
         return [
             'all' => Tab::make('All users')->badge(User::count()),
-            'learners' => Tab::make('Learners')->badge($count($learners))->modifyQueryUsing($learners),
+            'learners' => Tab::make('Registered users')->badge($count($learners))->modifyQueryUsing($learners),
             'enrolled' => Tab::make('Enrolled in a course')->badge($count($enrolled))->badgeColor('success')->modifyQueryUsing($enrolled),
             'not_enrolled' => Tab::make('Not enrolled yet')->badge($count($notEnrolled))->badgeColor('warning')->modifyQueryUsing($notEnrolled),
             'incomplete' => Tab::make('Profile incomplete')->badge($count($incomplete))->badgeColor('danger')->modifyQueryUsing($incomplete),
