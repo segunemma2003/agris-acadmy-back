@@ -635,6 +635,14 @@ jobs:
                 echo "   Status:"
                 sudo supervisorctl status laravel-worker:* 2>&1 | head -5
               fi
+              # Prove background jobs really run (exports, CV builds, emails, SMS):
+              # a test job goes through the real queue and a worker must finish it.
+              echo "Verifying background jobs are processed..."
+              if ! sudo -u www-data php artisan queue:verify --timeout=90; then
+                echo "❌ Background jobs are NOT being processed — check: sudo supervisorctl status; storage/logs/worker.log"
+                QUEUE_VERIFY_FAILED=1
+              fi
+
               # Restart Reverb WebSocket server
               echo "Restarting Reverb WebSocket server..."
               sudo supervisorctl stop reverb 2>&1 || true
@@ -686,6 +694,13 @@ jobs:
             fi
 
             echo "=== Deployment Complete ==="
+
+            # The site is up either way; make the run red so nobody misses that
+            # background jobs (exports, CV builds, emails, SMS) are not running.
+            if [ "${QUEUE_VERIFY_FAILED:-0}" = "1" ]; then
+              echo "❌ Background job check failed (see 'Verifying background jobs' above)"
+              exit 1
+            fi
 
       - name: Verify Deployment (External Check)
         run: |
