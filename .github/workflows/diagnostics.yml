@@ -14,6 +14,10 @@ on:
         description: "Optional: an account email to check (role, active, last login)"
         default: ""
         required: false
+      search:
+        description: "Optional: show recent log lines containing this text (e.g. CustomFilamentAuthenticate)"
+        default: ""
+        required: false
 
 concurrency:
   group: server-diagnostics
@@ -29,18 +33,19 @@ jobs:
         env:
           LINES: ${{ github.event.inputs.lines }}
           CHECK_EMAIL: ${{ github.event.inputs.email }}
+          SEARCH: ${{ github.event.inputs.search }}
         with:
           host: ${{ secrets.AWS_EC2_HOST }}
           username: ${{ secrets.AWS_EC2_USER }}
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
           port: ${{ secrets.AWS_EC2_SSH_PORT }}
-          envs: LINES,CHECK_EMAIL
+          envs: LINES,CHECK_EMAIL,SEARCH
           script: |
             set +e
             cd /var/www/laravel || exit 1
             LINES=$(echo "${LINES:-150}" | tr -cd '0-9'); LINES=${LINES:-150}
-            # hide anything that looks like a secret before it reaches the Actions log
-            redact() { sed -E 's/(password|secret|token|api_key|key)([^A-Za-z0-9]{1,4})[^ ,"&]+/\1\2***REDACTED***/Ig'; }
+            # hide secrets and personal data (phone numbers, emails) before they reach the Actions log
+            redact() { sed -E 's/(password|secret|token|api_key)([^A-Za-z0-9]{1,4})[^ ,"&]+/\1\2***REDACTED***/Ig; s/\+?234[0-9]{10}/+234•••/g; s/\b0[789][01][0-9]{8}\b/0•••/g; s/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/•••@\1/g'; }
 
             echo "===== Services ====="
             for s in nginx php8.3-fpm supervisor; do printf "%-12s %s\n" "$s" "$(systemctl is-active $s 2>/dev/null)"; done
@@ -56,10 +61,18 @@ jobs:
             LOG=$(ls -t storage/logs/laravel*.log 2>/dev/null | head -1)
             if [ -n "$LOG" ]; then
               echo "($LOG)"
-              sudo grep -nE "\.(ERROR|CRITICAL|ALERT|EMERGENCY):" "$LOG" | tail -n "$LINES" | cut -c1-600 | redact
+              sudo grep -nE "\.(ERROR|CRITICAL|ALERT|EMERGENCY):" "$LOG" | grep -v "SMS dispatch rejected" | tail -n "$LINES" | cut -c1-600 | redact
             else
               echo "no laravel log found"
             fi
+
+            if [ -n "$SEARCH" ] && [ -n "$LOG" ]; then
+              echo; echo "===== Log lines containing: $SEARCH (last $LINES) ====="
+              sudo grep -F -- "$SEARCH" "$LOG" | tail -n "$LINES" | cut -c1-500 | redact
+            fi
+
+            echo; echo "===== Laravel errors by kind (today) ====="
+            sudo grep -E "^\[$(date +%Y-%m-%d).*\.(ERROR|CRITICAL)" "$LOG" 2>/dev/null | sed -E 's/^\[[^]]+\] [a-z]+\.[A-Z]+: //; s/[{(].*//' | sort | uniq -c | sort -rn | head -15
 
             echo; echo "===== Nginx errors (last 40) ====="
             sudo tail -n 40 /var/log/nginx/error.log 2>/dev/null | cut -c1-400 | redact
