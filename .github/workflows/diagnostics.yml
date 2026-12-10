@@ -1,0 +1,82 @@
+# Read-only server check, run by hand: Actions → "Server diagnostics" → Run workflow.
+# Prints recent Laravel errors, web-server errors, services and queue status,
+# and (optionally) one account's login status. Changes nothing on the server.
+name: Server diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: "How many recent log lines to show"
+        default: "150"
+        required: false
+      email:
+        description: "Optional: an account email to check (role, active, last login)"
+        default: ""
+        required: false
+
+concurrency:
+  group: server-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read server status and logs
+        uses: appleboy/ssh-action@master
+        env:
+          LINES: ${{ github.event.inputs.lines }}
+          CHECK_EMAIL: ${{ github.event.inputs.email }}
+        with:
+          host: ${{ secrets.AWS_EC2_HOST }}
+          username: ${{ secrets.AWS_EC2_USER }}
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          port: ${{ secrets.AWS_EC2_SSH_PORT }}
+          envs: LINES,CHECK_EMAIL
+          script: |
+            set +e
+            cd /var/www/laravel || exit 1
+            LINES=$(echo "${LINES:-150}" | tr -cd '0-9'); LINES=${LINES:-150}
+            # hide anything that looks like a secret before it reaches the Actions log
+            redact() { sed -E 's/(password|secret|token|api_key|key)([^A-Za-z0-9]{1,4})[^ ,"&]+/\1\2***REDACTED***/Ig'; }
+
+            echo "===== Services ====="
+            for s in nginx php8.3-fpm supervisor; do printf "%-12s %s\n" "$s" "$(systemctl is-active $s 2>/dev/null)"; done
+            sudo supervisorctl status 2>/dev/null | head -20
+
+            echo; echo "===== Background jobs ====="
+            sudo -u www-data php artisan queue:verify --timeout=30 2>&1 | redact
+
+            echo; echo "===== Recent failed jobs ====="
+            sudo -u www-data php artisan queue:failed 2>&1 | head -40 | redact
+
+            echo; echo "===== Laravel errors (last $LINES lines matching ERROR/CRITICAL) ====="
+            LOG=$(ls -t storage/logs/laravel*.log 2>/dev/null | head -1)
+            if [ -n "$LOG" ]; then
+              echo "($LOG)"
+              sudo grep -nE "\.(ERROR|CRITICAL|ALERT|EMERGENCY):" "$LOG" | tail -n "$LINES" | cut -c1-600 | redact
+            else
+              echo "no laravel log found"
+            fi
+
+            echo; echo "===== Nginx errors (last 40) ====="
+            sudo tail -n 40 /var/log/nginx/error.log 2>/dev/null | cut -c1-400 | redact
+
+            echo; echo "===== PHP-FPM errors (last 30) ====="
+            sudo tail -n 30 /var/log/php8.3-fpm.log 2>/dev/null | cut -c1-400 | redact
+
+            if [ -n "$CHECK_EMAIL" ]; then
+              echo; echo "===== Account: $CHECK_EMAIL ====="
+              EMAIL="$CHECK_EMAIL" sudo -E -u www-data php artisan tinker --execute='
+                $u = \App\Models\User::where("email", getenv("EMAIL"))->first();
+                if (! $u) { echo "No account with that email\n"; return; }
+                echo "role: {$u->role} | active: " . ($u->is_active ? "yes" : "NO") . " | staff: " . ($u->is_staff ? "yes" : "no") . "\n";
+                echo "last login: " . ($u->last_login_at ?? "never") . " | created: {$u->created_at}\n";
+                foreach (["admin","tutor","facilitator","tagdev"] as $p) { try { echo "can open /{$p} panel: " . ($u->canAccessPanel(\Filament\Facades\Filament::getPanel($p)) ? "yes" : "no") . "\n"; } catch (\Throwable $e) {} }
+              ' 2>&1 | redact
+            fi
+
+            echo; echo "===== Disk ====="
+            df -h / | tail -1
