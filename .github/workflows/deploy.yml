@@ -253,11 +253,11 @@ jobs:
 
             echo "Updating .env with current values..."
             update_env "APP_NAME" "Agrisiti-Academy"
-            # Use local environment to avoid production caching issues
-            update_env "APP_ENV" "local"
+            # Production: visitors and admins get a plain error page; the details go
+            # only to storage/logs/laravel.log (read them with the Server diagnostics workflow).
+            update_env "APP_ENV" "production"
             update_env "APP_KEY" "$SECRET_APP_KEY"
-            # Set debug to true to see exact errors
-            update_env "APP_DEBUG" "true"
+            update_env "APP_DEBUG" "false"
             update_env "APP_URL" "https://academy-backends.agrisiti.com"
             update_env "FRONTEND_URL" "https://academy.agrisiti.com"
             update_env "VR_STUDIO_URL" "https://agrisiti-vr-studio.netlify.app"
