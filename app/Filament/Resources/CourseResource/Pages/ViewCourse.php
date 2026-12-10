@@ -17,6 +17,7 @@ class ViewCourse extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            \App\Filament\Actions\NotifyCourseAudience::pageAction(),
             Actions\EditAction::make(),
         ];
     }

@@ -17,6 +17,7 @@ class EditCourse extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            \App\Filament\Actions\NotifyCourseAudience::pageAction(),
             Actions\Action::make('transferOwnership')
                 ->label('Transfer ownership')
                 ->icon('heroicon-o-arrow-right-circle')

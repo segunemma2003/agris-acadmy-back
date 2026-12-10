@@ -234,6 +234,7 @@ class CourseResource extends Resource
             ->actions([
                 Tables\Actions\ViewAction::make()
                     ->label('View & manage content'),
+                \App\Filament\Actions\NotifyCourseAudience::tableAction(),
                 Tables\Actions\Action::make('enrollments')
                     ->label('Enrollments')
                     ->icon('heroicon-o-user-group')
