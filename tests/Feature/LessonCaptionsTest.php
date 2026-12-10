@@ -141,4 +141,29 @@ class LessonCaptionsTest extends TestCase
         $this->assertSame('edited', $hausa->fresh()->source);
         $this->get(TopicResource::getUrl('edit', ['record' => $topic]))->assertOk();
     }
+
+    public function test_transcripts_stuck_pending_are_restarted(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $topic = $this->lesson();
+        $learner = \App\Models\User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        // English stuck "pending" for 20 minutes → the download is started again
+        $en = \App\Models\TopicCaption::create(['topic_id' => $topic->id, 'language' => 'en', 'status' => 'pending', 'cues' => []]);
+        \App\Models\TopicCaption::whereKey($en->id)->update(['updated_at' => now()->subMinutes(20)]);
+        $this->actingAs($learner, 'sanctum')->getJson("/api/topics/{$topic->id}/captions?language=en")->assertOk();
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SyncTopicCaptionsJob::class, fn ($j) => $j->topicId === $topic->id);
+
+        // English ready, Hausa stuck → the translation is started again
+        $en->forceFill(['status' => 'ready', 'cues' => [['start' => 0, 'end' => 1, 'text' => 'Hi']]])->save();
+        $ha = \App\Models\TopicCaption::create(['topic_id' => $topic->id, 'language' => 'ha', 'status' => 'pending', 'cues' => [], 'source' => 'translated']);
+        \App\Models\TopicCaption::whereKey($ha->id)->update(['updated_at' => now()->subMinutes(20)]);
+        $this->getJson("/api/topics/{$topic->id}/captions?language=ha")->assertOk();
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\TranslateTopicCaptionsJob::class, fn ($j) => $j->topicId === $topic->id && $j->language === 'ha');
+
+        // something pending for only a minute is left alone
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->getJson("/api/topics/{$topic->id}/captions?language=ha")->assertOk();
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+    }
 }

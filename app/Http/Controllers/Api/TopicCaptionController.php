@@ -48,6 +48,19 @@ class TopicCaptionController extends Controller
             SyncTopicCaptionsJob::dispatch($topic->id);
         }
 
+        // A transcript left "pending" for over 10 minutes (job lost or stopped) is
+        // restarted, so learners never wait on "being prepared" forever.
+        $stale = fn ($c) => $c && $c->status === 'pending' && $c->updated_at?->lt(now()->subMinutes(10));
+        if ($stale($english) && $hasVideo) {
+            $english->touch();
+            SyncTopicCaptionsJob::dispatch($topic->id);
+        }
+        $pendingTranslation = $captions->get($language);
+        if ($language !== CaptionLanguages::SOURCE && $english?->status === 'ready' && $stale($pendingTranslation)) {
+            $pendingTranslation->touch();
+            TranslateTopicCaptionsJob::dispatch($topic->id, $language);
+        }
+
         // English ready but this language missing or failed: translate it now.
         $wanted = $captions->get($language);
         if ($english?->status === 'ready' && $language !== CaptionLanguages::SOURCE
