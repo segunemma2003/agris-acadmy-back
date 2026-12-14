@@ -6,11 +6,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable
+class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable, HasApiTokens;
@@ -266,13 +268,13 @@ class User extends Authenticatable
     /**
      * Check if user can access the admin panel
      */
-    public function canAccessPanel(string $panel): bool
+    public function canAccessPanel(Panel $panel): bool
     {
         if (! $this->is_active) {
             return false;
         }
 
-        return match ($panel) {
+        return match ($panel->getId()) {
             'admin' => $this->role === 'admin',
             'tutor' => $this->role === 'tutor',
             'tagdev' => $this->role === 'tagdev',
