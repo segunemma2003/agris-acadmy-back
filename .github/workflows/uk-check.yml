@@ -1,0 +1,43 @@
+# Can the current server also hold the UK site's own backend and database?
+# Run by hand. Read-only: looks at free space and permissions, changes nothing.
+name: UK database check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.AWS_EC2_HOST }}
+          username: ${{ secrets.AWS_EC2_USER }}
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          port: ${{ secrets.AWS_EC2_SSH_PORT }}
+          script: |
+            set +e
+            cd /var/www/laravel || exit 1
+            echo "cpus $(nproc)"; free -m | awk 'NR>1{print $1,"total",$2,"used",$3,"available",$7}'
+            df -h / | tail -1 | awk '{print "disk size",$2,"free",$4}'
+            du -sh --exclude=storage . 2>/dev/null | awk '{print "app size without uploads",$1}'
+            for c in certbot rsync supervisorctl composer; do command -v $c >/dev/null && echo "has $c" || echo "missing $c"; done
+            sudo certbot plugins 2>/dev/null | grep -q nginx && echo "certbot nginx plugin yes" || echo "certbot nginx plugin no"
+            ls /run/php/ | grep sock; ls /etc/nginx/sites-enabled; [ -e /var/www/agrisiti-uk ] && echo "agrisiti-uk folder exists" || echo "agrisiti-uk folder free"
+            grep -E "^pm(\.max_children)? " /etc/php/8.3/fpm/pool.d/www.conf
+            cat > /tmp/ukcheck.php <<'PHP'
+            <?php
+            use Illuminate\Support\Facades\DB;
+            $db = DB::connection(); $c = config('database.connections.'.$db->getName());
+            echo 'database driver ', $c['driver'], ', version ', DB::scalar('select version()'), ', on ', in_array($c['host'], ['127.0.0.1','localhost']) ? 'this server' : (str_contains($c['host'], 'rds.amazonaws.com') ? 'RDS' : 'another host'), "\n";
+            foreach (DB::select('show grants') as $g) { $g = array_values((array) $g)[0];
+              if (preg_match('/^GRANT (.*) ON (\S+) TO/', $g, $m)) echo 'grant on ', $m[2] === '*.*' ? 'everything' : 'one database', ': create=', preg_match('/ALL PRIVILEGES|\bCREATE\b(?! )/', $m[1]) ? 'yes' : 'no', "\n"; }
+            echo 'agrisiti_uk already exists: ', DB::select("show databases like 'agrisiti_uk'") ? 'yes' : 'no', "\n";
+            foreach (['users','courses','organisations','support_messages','chatbot_sessions'] as $t) echo "main database, uk rows in $t: ", DB::table($t)->where('region','uk')->count(), "\n";
+            PHP
+            sed -i 's/^            //' /tmp/ukcheck.php
+            sudo -u www-data php artisan tinker --execute="require '/tmp/ukcheck.php';"; rm -f /tmp/ukcheck.php
