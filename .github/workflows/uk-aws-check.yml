@@ -1,0 +1,41 @@
+# Checks whether the pipeline's AWS key may create the UK server and database in
+# London (deploy/uk/stack.yml). Run by hand. Read-only and dry-run calls: creates nothing.
+name: UK AWS permission check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: eu-west-2
+      AWS_PAGER: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          # This repository's logs are public: only yes/no and AWS's error code are printed
+          try() {
+            local name="$1"; shift
+            if out=$("$@" 2>&1); then echo "yes  $name"; return; fi
+            code=$(grep -oE '\((\w|\.)+\)' <<<"$out" | head -1)
+            if [ "$code" = "(DryRunOperation)" ]; then echo "yes  $name"; else echo "NO   $name ${code:-(no error code)}"; fi
+          }
+          try "key is valid" aws sts get-caller-identity
+          try "read the stack template" aws cloudformation validate-template --template-body file://deploy/uk/stack.yml
+          try "list CloudFormation stacks" aws cloudformation describe-stacks
+          try "list databases" aws rds describe-db-instances
+          try "list networks" aws ec2 describe-vpcs
+          try "read the Ubuntu image id" aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+          try "create a security group" aws ec2 create-security-group --dry-run --group-name agrisiti-uk-check --description check
+          try "reserve an address" aws ec2 allocate-address --dry-run
+          try "add a key pair" aws ec2 create-key-pair --dry-run --key-name agrisiti-uk-check
+          ami=$(aws ec2 describe-images --owners 099720109477 --filters 'Name=name,Values=ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*' --query 'sort_by(Images,&CreationDate)[-1].ImageId' --output text 2>/dev/null || true)
+          try "create a server" aws ec2 run-instances --dry-run --image-id "${ami:-ami-00000000000000000}" --instance-type t3.small
