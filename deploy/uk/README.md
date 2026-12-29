@@ -17,7 +17,7 @@ account, are done in each region. UK uploads are at `/uk/storage/...`.
 
 After each main deploy the pipeline job `deploy-uk` runs `deploy/uk/deploy.sh`, which brings the UK
 copy up to date. GitHub variables: `UK_DEPLOY_ENABLED` = `true` turns the job on;
-`UK_REGISTRATION_OPEN` = `true` opens UK sign-up, once the UK privacy notice is published.
+`UK_REGISTRATION_OPEN` = `true` opens UK sign-up (learners and organisations).
 
 To go back to one shared copy, delete `/var/www/agrisiti-uk/.ready`.
 

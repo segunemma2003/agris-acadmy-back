@@ -10,6 +10,8 @@ namespace App\Support;
 class ParticipantProfile
 {
     public const CONSENT_VERSION = 'October 2026';
+    /** The wording beside the tick box on the UK sign-up form. Change it when that wording changes. */
+    public const CONSENT_VERSION_UK = 'uk-2026-12-signup';
 
     public const NATIONALITY = ['nigerian' => 'Nigerian', 'other' => 'Other nationality'];
 

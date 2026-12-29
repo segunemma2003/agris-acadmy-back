@@ -132,6 +132,7 @@ class RegionTest extends TestCase
 
         config(['regions.uk.registration_open' => true]);
         $this->postJson('/api/register', $form, ['X-Region' => 'uk'])->assertCreated()->assertJsonPath('data.user.region', 'uk');
+        $this->assertSame('uk-2026-12-signup', User::where('email', 'a@example.com')->value('consent_version'));
         // The main site still asks its programme questions
         $this->postJson('/api/register', ['email' => 'b@example.com'] + $form)->assertStatus(422)->assertJsonValidationErrors(['gender', 'has_disability']);
     }

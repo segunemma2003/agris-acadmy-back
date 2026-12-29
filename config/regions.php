@@ -22,7 +22,7 @@ return [
         // Website enquiries are saved, and emailed here as well
         'enquiry_email' => env('UK_ENQUIRY_EMAIL', 'info@agrisiti.com'),
         'country' => 'United Kingdom',
-        // Stays closed until the UK privacy notice is approved and published.
+        // Turned on in the pipeline with the UK_REGISTRATION_OPEN variable.
         'registration_open' => (bool) env('UK_REGISTRATION_OPEN', false),
         // Scottish council areas, then the rest of the UK
         'places' => [

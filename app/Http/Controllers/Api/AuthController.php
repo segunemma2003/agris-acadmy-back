@@ -131,7 +131,7 @@ class AuthController extends Controller
             'occupation'    => $request->occupation,
             'referral'      => $request->referral,
             'consent_given_at' => $request->boolean('consent') ? now() : null,
-            'consent_version'  => $request->boolean('consent') ? ParticipantProfile::CONSENT_VERSION : null,
+            'consent_version'  => $request->boolean('consent') ? ($region === Region::UK ? ParticipantProfile::CONSENT_VERSION_UK : ParticipantProfile::CONSENT_VERSION) : null,
             'consent_method'   => $request->boolean('consent') ? ($request->input('consent_method') ?: 'digital') : null,
             'is_active'     => true,
         ]);
@@ -389,7 +389,7 @@ class AuthController extends Controller
         ];
         if ($request->boolean('consent') && ! $user->consent_given_at) {
             $updateData['consent_given_at'] = now();
-            $updateData['consent_version'] = ParticipantProfile::CONSENT_VERSION;
+            $updateData['consent_version'] = $user->region === Region::UK ? ParticipantProfile::CONSENT_VERSION_UK : ParticipantProfile::CONSENT_VERSION;
             $updateData['consent_method'] = $request->input('consent_method') ?: ($user->consent_method ?: 'digital');
         } elseif ($request->filled('consent_method')) {
             $updateData['consent_method'] = $request->input('consent_method');
