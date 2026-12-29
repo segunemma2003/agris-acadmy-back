@@ -210,6 +210,15 @@ class RegionTest extends TestCase
         $this->assertSame(1, (int) $this->courses['all']->fresh()->enrollment_count);
     }
 
+    public function test_form_refreshes_know_who_is_signed_in(): void
+    {
+        $admin = $this->user('admin', 'uk');
+        \Illuminate\Support\Facades\Route::middleware('web')->post('/refresh-check', fn () => ['limit' => Region::lockedTo()]);
+        $signedIn = fn () => $this->withSession([auth()->guard('web')->getName() => $admin->id]);
+
+        $signedIn()->post('/refresh-check', [], ['X-Livewire' => 'true'])->assertExactJson(['limit' => 'uk']);
+    }
+
     public function test_course_form_offers_only_tutors_from_its_region(): void
     {
         $this->actingAs($this->user('admin', 'all'));
@@ -418,7 +427,8 @@ class RegionTest extends TestCase
 
         $boss = $this->user('admin', 'all');
         $this->get('/admin/login')->assertOk()->assertSee('panel-region');
-        $this->actingAs($boss)->get('/admin/courses')->assertOk()->assertSee('panel-region');
+        $this->actingAs($boss)->get('/admin/courses')->assertOk()->assertSee('panel-region')->assertDontSee('save-region');
+        $this->get('/admin/courses/create')->assertOk()->assertSee('save-region');
         $this->assertSame('uk', Region::shown()); // no Nigerian figures on the UK dashboard
         \Livewire\Livewire::test(\App\Filament\Widgets\AdminStatsWidget::class)->assertSee('£0.00')->assertDontSee('Demo Hub');
         $this->assertStringEndsWith('/admin/users/5?region=uk', Region::panelUrl('/admin/users/5'));

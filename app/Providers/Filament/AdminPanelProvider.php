@@ -56,6 +56,13 @@ class AdminPanelProvider extends PanelProvider
                 \Filament\View\PanelsRenderHook::GLOBAL_SEARCH_BEFORE,
                 fn (): View => view('filament.admin.region-switch'),
             )
+            // Create pages: which region's database the new record goes into
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::PAGE_START,
+                fn (array $scopes) => \App\Support\Region::only() && \App\Support\Region::isSuperAdmin()
+                    && array_filter($scopes, fn ($page) => is_subclass_of($page, \Filament\Resources\Pages\CreateRecord::class))
+                    ? view('filament.admin.save-region') : '',
+            )
             ->colors([
                 'primary' => Color::Green,
                 'gray' => Color::Slate,

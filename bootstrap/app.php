@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // /api/uk/... and /api/ng/... (must run before routing)
         $middleware->prepend(\App\Http\Middleware\RegionFromPath::class);
 
+        $middleware->web(append: [\App\Http\Middleware\LoadPanelUser::class]);
+
         // Enable CORS for all API routes
         $middleware->api(prepend: [
             \Illuminate\Http\Middleware\HandleCors::class,
