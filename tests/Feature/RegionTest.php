@@ -277,6 +277,15 @@ class RegionTest extends TestCase
         $this->assertNotContains('Course uk', $this->titles('/api/uk/courses'));
     }
 
+    public function test_uk_lists_only_categories_with_uk_courses(): void
+    {
+        $empty = Category::create(['name' => 'Main site only', 'slug' => 'main-only', 'is_active' => true]);
+        foreach (['categories', 'categories-with-courses'] as $list) {
+            $this->assertSame(['Agri'], $this->getJson("/api/uk/$list")->json('data.*.name'));
+            $this->assertContains($empty->name, $this->getJson("/api/ng/$list")->json('data.*.name'));
+        }
+    }
+
     public function test_post_bodies_survive_the_region_address(): void
     {
         config(['regions.uk.registration_open' => true]);

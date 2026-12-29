@@ -5,10 +5,19 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use OpenApi\Annotations as OA;
 use App\Models\Category;
+use App\Support\Region;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class CategoryController extends Controller
 {
+    /** Active categories. The UK site lists only those with a UK course, so none of the main site's show there empty. */
+    private function listed(): Builder
+    {
+        return Category::where('is_active', true)
+            ->when(Region::for(request()->user('sanctum')) === 'uk', fn ($q) => $q->whereHas('courses', fn ($c) => $c->visibleTo()));
+    }
+
     /**
      * @OA\Get(
      *     path="/api/categories",
@@ -20,7 +29,7 @@ class CategoryController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Category::where('is_active', true);
+        $query = $this->listed();
 
         // Search filter
         if ($request->has('search') && !empty($request->search)) {
@@ -82,7 +91,7 @@ class CategoryController extends Controller
      */
     public function withCourses()
     {
-        $categories = Category::where('is_active', true)
+        $categories = $this->listed()
             ->with(['courses' => function ($query) {
                 $query->visibleTo()
                     ->with(['tutor:id,name,avatar', 'tutors:id,name,avatar'])
