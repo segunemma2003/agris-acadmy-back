@@ -86,7 +86,7 @@ class OrganisationResource extends Resource
                         Forms\Components\TextInput::make('sector'),
                         \App\Filament\Support\RegionFields::select('The website this organisation belongs to.'),
                         Forms\Components\TextInput::make('country')
-                            ->default(fn () => \App\Support\Region::scope() === \App\Support\Region::UK ? 'United Kingdom' : 'Nigeria')
+                            ->default(fn () => \App\Support\Region::shown() === \App\Support\Region::UK ? 'United Kingdom' : 'Nigeria')
                             ->required(),
                         Forms\Components\TextInput::make('state'),
                         Forms\Components\TextInput::make('lga'),

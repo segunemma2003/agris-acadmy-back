@@ -3,6 +3,13 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 
+// The UK runs on its own copy and database, at this same address...
+if ($region = require __DIR__.'/../bootstrap/region.php') {
+    require $region;
+
+    return;
+}
+
 define('LARAVEL_START', microtime(true));
 
 // Determine if the application is in maintenance mode...

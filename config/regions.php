@@ -6,14 +6,11 @@
 */
 return [
     /*
-    | Set when this copy and its database serve one region only (the UK has its
-    | own: deploy/uk/README.md). Requests for another region are then refused. Leave empty
-    | to serve every region from one database.
+    | The one region this copy and its database serve; null = every region from
+    | one database (local development). On the server the UK has its own copy and
+    | database beside the main one: bootstrap/region.php, deploy/uk/README.md.
     */
-    'only' => env('APP_REGION') ?: null,
-
-    // The admin panel of the other region, linked from this one
-    'other_admin_url' => env('OTHER_ADMIN_URL') ?: null,
+    'only' => env('APP_REGION') ?: (is_file(dirname(base_path()) . '/agrisiti-uk/.ready') ? 'ng' : null),
 
     'ng' => [
         'site_name' => 'Agrisiti Academy',

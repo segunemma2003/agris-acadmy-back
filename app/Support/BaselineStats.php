@@ -15,7 +15,7 @@ class BaselineStats
 
     public static function get(): array
     {
-        return Cache::remember('baseline-stats' . (($r = Region::scope()) ? "-{$r}" : ''), 600, fn () => self::compute());
+        return Cache::remember('baseline-stats' . (($r = Region::shown()) ? "-{$r}" : ''), 600, fn () => self::compute());
     }
 
     public static function compute(): array

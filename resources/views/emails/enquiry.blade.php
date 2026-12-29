@@ -5,4 +5,4 @@ Subject: {!! $enquiry->subject !!}
 
 --
 Reply to this email to answer them. It's also saved in the admin panel:
-{!! url('/admin/support-messages') !!}
+{!! \App\Support\Region::panelUrl('/admin/support-messages') !!}

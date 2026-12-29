@@ -34,7 +34,7 @@ class AdminStatsWidget extends BaseWidget
         $activeUsersDisplay = $activeLearners + $activeStaff;
 
         // The programme figures above are for the main site; count the UK's own records
-        $uk = Region::scope() === Region::UK;
+        $uk = Region::shown() === Region::UK;
         if ($uk) {
             $displayTotalUsers = $actualTotalUsers;
             $totalOnlineEnrolled = Enrollment::distinct()->count('user_id');
@@ -88,7 +88,7 @@ class AdminStatsWidget extends BaseWidget
                 ->descriptionIcon('heroicon-m-user-circle')
                 ->color('primary'),
 
-            Stat::make('Total Revenue', '$' . number_format($totalRevenue, 2))
+            Stat::make('Total Revenue', ($uk ? '£' : '$') . number_format($totalRevenue, 2))
                 ->description('From all enrollments')
                 ->descriptionIcon('heroicon-m-currency-dollar')
                 ->color('success'),

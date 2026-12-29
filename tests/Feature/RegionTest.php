@@ -369,6 +369,41 @@ class RegionTest extends TestCase
         Mail::assertQueued(\App\Mail\EnquiryMail::class, 1); // main site unchanged
     }
 
+    public function test_one_address_sends_each_request_to_its_regions_copy(): void
+    {
+        $root = sys_get_temp_dir() . '/' . uniqid('region');
+        foreach (['laravel', 'agrisiti-uk'] as $app) {
+            mkdir("$root/$app/bootstrap", 0777, true);
+            copy(base_path('bootstrap/region.php'), "$root/$app/bootstrap/region.php");
+        }
+        $sent = function (string $uri, ?string $header = null, ?string $cookie = null, string $from = 'laravel') use ($root) {
+            [$server, $cookies, $get] = [$_SERVER, $_COOKIE, $_GET];
+            $_SERVER = ['REQUEST_URI' => $uri] + ($header ? ['HTTP_X_REGION' => $header] : []);
+            $_COOKIE = $cookie ? ['site_region' => $cookie] : [];
+            try {
+                return (require "$root/$from/bootstrap/region.php") ? 'uk' : 'ng';
+            } finally {
+                [$_SERVER, $_COOKIE, $_GET] = [$server, $cookies, $get];
+            }
+        };
+
+        $this->assertSame('ng', $sent('/api/courses', 'uk')); // no UK copy yet
+        touch("$root/agrisiti-uk/.ready");
+
+        $this->assertSame('ng', $sent('/api/courses'));
+        $this->assertSame('uk', $sent('/api/courses', 'uk'));
+        $this->assertSame('uk', $sent('/api/courses?page=2', 'UK'));
+        $this->assertSame('ng', $sent('/api/courses', 'ng'));
+        $this->assertSame('ng', $sent('/api/courses', 'somewhere'));
+        $this->assertSame('uk', $sent('/api/uk/courses'));
+        $this->assertSame('ng', $sent('/api/ng/courses', 'uk'));
+        $this->assertSame('ng', $sent('/api/courses', null, 'uk')); // the API ignores the panel's choice
+        $this->assertSame('uk', $sent('/admin', null, 'uk'));
+        $this->assertSame('ng', $sent('/admin'));
+        $this->assertSame('ng', $sent('/api/courses', 'uk', null, 'agrisiti-uk')); // never hands on to itself
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+
     public function test_a_server_can_serve_one_region_only(): void
     {
         config(['regions.only' => 'uk', 'regions.uk.registration_open' => true]);
@@ -382,7 +417,10 @@ class RegionTest extends TestCase
         $this->assertSame('uk', User::factory()->create(['role' => 'student'])->fresh()->region);
 
         $boss = $this->user('admin', 'all');
-        config(['regions.other_admin_url' => 'https://other.example/admin']);
-        $this->actingAs($boss)->get('/admin/courses')->assertOk()->assertSee('https://other.example/admin');
+        $this->get('/admin/login')->assertOk()->assertSee('panel-region');
+        $this->actingAs($boss)->get('/admin/courses')->assertOk()->assertSee('panel-region');
+        $this->assertSame('uk', Region::shown()); // no Nigerian figures on the UK dashboard
+        \Livewire\Livewire::test(\App\Filament\Widgets\AdminStatsWidget::class)->assertSee('£0.00')->assertDontSee('Demo Hub');
+        $this->assertStringEndsWith('/admin/users/5?region=uk', Region::panelUrl('/admin/users/5'));
     }
 }

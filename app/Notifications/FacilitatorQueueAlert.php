@@ -26,6 +26,6 @@ class FacilitatorQueueAlert extends Notification
             ->line("**Name:** {$this->student->name}")
             ->line("**State:** {$this->student->state}")
             ->line("**LGA:** {$this->student->lga}")
-            ->action('Review in Admin Panel', url('/admin/users/' . $this->student->id));
+            ->action('Review in Admin Panel', \App\Support\Region::panelUrl('/admin/users/' . $this->student->id));
     }
 }

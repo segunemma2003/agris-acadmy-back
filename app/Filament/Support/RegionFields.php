@@ -15,7 +15,7 @@ class RegionFields
         return Forms\Components\Select::make('region')
             ->label('Region')
             ->options(Region::OPTIONS)
-            ->default(fn () => Region::scope() ?? Region::NG)
+            ->default(fn () => Region::shown() ?? Region::NG)
             ->required()
             ->selectablePlaceholder(false)
             ->live()

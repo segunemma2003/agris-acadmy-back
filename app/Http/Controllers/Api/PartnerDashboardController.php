@@ -108,7 +108,7 @@ class PartnerDashboardController extends Controller
         $orderedSections = array_filter(array_keys(config('partner_dashboard.sections')), fn ($key) => in_array($key, $granted, true));
 
         // The programme workbooks (figures, jobs) are the Nigerian programme's
-        $uk = \App\Support\Region::scope() === \App\Support\Region::UK;
+        $uk = \App\Support\Region::shown() === \App\Support\Region::UK;
         if ($uk) {
             $orderedSections = array_diff($orderedSections, ['apprenticeships']);
         }

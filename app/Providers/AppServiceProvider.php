@@ -43,6 +43,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Regional sites: limits staff panels and the partner dashboard to a region
         \App\Support\Region::register();
+        \Filament\Support\Facades\FilamentView::registerRenderHook(
+            \Filament\View\PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE,
+            fn () => \App\Support\Region::only() ? view('filament.admin.region-menu') : '',
+        );
 
         // Every admin can open and download any export, not only the one who ran it
         \Illuminate\Support\Facades\Gate::policy(\Filament\Actions\Exports\Models\Export::class, \App\Policies\ExportPolicy::class);

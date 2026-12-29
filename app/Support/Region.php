@@ -139,6 +139,12 @@ class Region
         return $base . ($user?->region === self::UK ? '/uk' : '') . '/' . ltrim($path, '/');
     }
 
+    /** Address of a staff panel page. Opened from an email, it also picks the region's panel. */
+    public static function panelUrl(string $path): string
+    {
+        return url($path) . (self::only() ? '?region=' . self::only() : '');
+    }
+
     // ── Staff panels ────────────────────────────────────────────
 
     /** The signed-in panel user, without loading them (safe to call inside a User query). */
@@ -188,6 +194,12 @@ class Region
         $chosen = session()->get(self::SESSION_KEY);
 
         return isset(self::SITES[$chosen]) ? $chosen : null;
+    }
+
+    /** The region the figures and labels on a staff page are about; null = all of them together. */
+    public static function shown(): ?string
+    {
+        return self::scope() ?? self::only();
     }
 
     /** Limit the rest of this request to one region (partner dashboard). */
