@@ -381,11 +381,7 @@ class RegionTest extends TestCase
         $this->assertSame('uk', $this->course(null, $this->tutors['ng'])->fresh()->region);
         $this->assertSame('uk', User::factory()->create(['role' => 'student'])->fresh()->region);
 
-        config(['regions.first_admin' => ['email' => 'boss@example.com', 'password' => 'a-long-password']]);
-        $this->artisan('admin:ensure')->assertSuccessful();
-        $this->artisan('admin:ensure')->assertSuccessful();
-        $boss = User::where('email', 'boss@example.com')->sole();
-        $this->assertSame('all', $boss->region);
+        $boss = $this->user('admin', 'all');
         config(['regions.other_admin_url' => 'https://other.example/admin']);
         $this->actingAs($boss)->get('/admin/courses')->assertOk()->assertSee('https://other.example/admin');
     }

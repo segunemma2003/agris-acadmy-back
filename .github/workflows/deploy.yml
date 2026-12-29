@@ -81,7 +81,7 @@ jobs:
       - name: Deploy to EC2
         uses: appleboy/ssh-action@master
         env:
-          UK_DEPLOY_ENABLED: ${{ vars.UK_DEPLOY_ENABLED }}
+          UK_LIVE: ${{ vars.UK_LIVE }}
           SECRET_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           SECRET_YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           SECRET_YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -124,7 +124,7 @@ jobs:
           username: ${{ secrets.AWS_EC2_USER }}
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
           port: ${{ secrets.AWS_EC2_SSH_PORT }}
-          envs: UK_DEPLOY_ENABLED,SECRET_ANTHROPIC_API_KEY,SECRET_APP_KEY,SECRET_ASSEMBLYAI_API_KEY,SECRET_AT_API_KEY,SECRET_AT_HASH_KEY,SECRET_AT_USERNAME,SECRET_AWS_ACCESS_KEY_ID,SECRET_AWS_BUCKET,SECRET_AWS_DEFAULT_REGION,SECRET_AWS_ENDPOINT,SECRET_AWS_SECRET_ACCESS_KEY,SECRET_AWS_URL,SECRET_AWS_USE_PATH_STYLE_ENDPOINT,SECRET_DB_DATABASE,SECRET_DB_HOST,SECRET_DB_PASSWORD,SECRET_DB_USERNAME,SECRET_DEEPGRAM_API_KEY,SECRET_GOOGLE_TRANSLATE_API_KEY,SECRET_MAIL_ENCRYPTION,SECRET_MAIL_FROM_ADDRESS,SECRET_MAIL_FROM_NAME,SECRET_MAIL_HOST,SECRET_MAIL_MAILER,SECRET_MAIL_PASSWORD,SECRET_MAIL_PORT,SECRET_MAIL_USERNAME,SECRET_PUSHER_APP_CLUSTER,SECRET_PUSHER_APP_ID,SECRET_PUSHER_APP_KEY,SECRET_PUSHER_APP_SECRET,SECRET_REVERB_APP_ID,SECRET_REVERB_APP_KEY,SECRET_REVERB_APP_SECRET,SECRET_SENDER_API_KEY,SECRET_YOUTUBE_CLIENT_ID,SECRET_YOUTUBE_CLIENT_SECRET
+          envs: UK_LIVE,SECRET_ANTHROPIC_API_KEY,SECRET_APP_KEY,SECRET_ASSEMBLYAI_API_KEY,SECRET_AT_API_KEY,SECRET_AT_HASH_KEY,SECRET_AT_USERNAME,SECRET_AWS_ACCESS_KEY_ID,SECRET_AWS_BUCKET,SECRET_AWS_DEFAULT_REGION,SECRET_AWS_ENDPOINT,SECRET_AWS_SECRET_ACCESS_KEY,SECRET_AWS_URL,SECRET_AWS_USE_PATH_STYLE_ENDPOINT,SECRET_DB_DATABASE,SECRET_DB_HOST,SECRET_DB_PASSWORD,SECRET_DB_USERNAME,SECRET_DEEPGRAM_API_KEY,SECRET_GOOGLE_TRANSLATE_API_KEY,SECRET_MAIL_ENCRYPTION,SECRET_MAIL_FROM_ADDRESS,SECRET_MAIL_FROM_NAME,SECRET_MAIL_HOST,SECRET_MAIL_MAILER,SECRET_MAIL_PASSWORD,SECRET_MAIL_PORT,SECRET_MAIL_USERNAME,SECRET_PUSHER_APP_CLUSTER,SECRET_PUSHER_APP_ID,SECRET_PUSHER_APP_KEY,SECRET_PUSHER_APP_SECRET,SECRET_REVERB_APP_ID,SECRET_REVERB_APP_KEY,SECRET_REVERB_APP_SECRET,SECRET_SENDER_API_KEY,SECRET_YOUTUBE_CLIENT_ID,SECRET_YOUTUBE_CLIENT_SECRET
           script: |
             cd /var/www/laravel
 
@@ -263,8 +263,8 @@ jobs:
             update_env "FRONTEND_URL" "https://academy.agrisiti.com"
             update_env "VR_STUDIO_URL" "https://agrisiti-vr-studio.netlify.app"
 
-            # Once the UK has its own server, this one serves only the main site
-            if [ "${UK_DEPLOY_ENABLED:-}" = "true" ]; then
+            # Once the UK runs on its own database, this one serves only the main site
+            if [ "${UK_LIVE:-}" = "true" ]; then
               update_env "APP_REGION" "ng"
               update_env "OTHER_ADMIN_URL" "https://uk-academy-backends.agrisiti.com/admin"
             fi
@@ -743,72 +743,26 @@ jobs:
 
           echo "✅ Deployment verification complete"
 
-  # The UK site's own server and database, in London (deploy/uk/README.md).
+  # The UK site's own backend and database on the same server (deploy/uk/README.md).
   # Off until the repository variable UK_DEPLOY_ENABLED is "true".
   deploy-uk:
-    needs: test
+    needs: deploy
     runs-on: ubuntu-latest
-    if: vars.UK_DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    timeout-minutes: 30
+    if: vars.UK_DEPLOY_ENABLED == 'true'
+    timeout-minutes: 15
     concurrency:
       group: deploy-uk
       cancel-in-progress: false
-    env:
-      UK_DOMAIN: uk-academy-backends.agrisiti.com
-
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: mbstring, xml, bcmath, mysql, gd, intl, zip
-          tools: composer:v2
-
-      - name: Build
-        run: |
-          composer install --prefer-dist --no-dev --optimize-autoloader --no-interaction --no-progress
-          npm install --no-audit --no-fund
-          npm run build
-
-      - name: Prepare settings
+      - name: Update the UK copy
+        uses: appleboy/ssh-action@master
         env:
-          UK_APP_KEY: ${{ secrets.UK_APP_KEY }}
-          UK_DB_HOST: ${{ secrets.UK_DB_HOST }}
-          UK_DB_PASSWORD: ${{ secrets.UK_DB_PASSWORD }}
-          UK_ADMIN_EMAIL: ${{ secrets.UK_ADMIN_EMAIL }}
-          UK_ADMIN_PASSWORD: ${{ secrets.UK_ADMIN_PASSWORD }}
-          UK_ANTHROPIC_API_KEY: ${{ secrets.UK_ANTHROPIC_API_KEY }}
           UK_REGISTRATION_OPEN: ${{ vars.UK_REGISTRATION_OPEN }}
-          UK_ENQUIRY_EMAIL: ${{ vars.UK_ENQUIRY_EMAIL }}
-          MAIL_MAILER: ${{ secrets.MAIL_MAILER }}
-          MAIL_HOST: ${{ secrets.MAIL_HOST }}
-          MAIL_PORT: ${{ secrets.MAIL_PORT }}
-          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
-          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
-          MAIL_ENCRYPTION: ${{ secrets.MAIL_ENCRYPTION }}
-          MAIL_FROM_ADDRESS: ${{ secrets.MAIL_FROM_ADDRESS }}
-        run: |
-          umask 077
-          python3 deploy/uk/make-env.py > "$RUNNER_TEMP/agrisiti-uk.env"
-
-      - name: Deploy
-        env:
-          HOST: ${{ secrets.UK_EC2_HOST }}
-          SSH_KEY: ${{ secrets.UK_EC2_SSH_KEY }}
-        run: |
-          umask 077
-          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
-          SSH="ssh -i $RUNNER_TEMP/key -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30"
-          $SSH "ubuntu@$HOST" 'sudo mkdir -p /var/www/agrisiti-uk && sudo chown "$USER" /var/www/agrisiti-uk'
-          # Never touches uploads, logs or settings already on the server
-          rsync -az --delete --no-perms --chmod=D755,F644 -e "$SSH" \
-            --exclude=/.git --exclude=/.github --exclude=/node_modules --exclude=/tests --exclude=/.env \
-            --exclude=/storage --exclude=/bootstrap/cache --exclude=/public/storage \
-            ./ "ubuntu@$HOST:/var/www/agrisiti-uk/"
-          rsync -a --chmod=F600 -e "$SSH" "$RUNNER_TEMP/agrisiti-uk.env" "ubuntu@$HOST:agrisiti-uk.env"
-          $SSH "ubuntu@$HOST" "bash /var/www/agrisiti-uk/deploy/uk/server.sh $UK_DOMAIN"
-
-      - name: Remove keys
-        if: always()
-        run: rm -f "$RUNNER_TEMP/key" "$RUNNER_TEMP/agrisiti-uk.env"
+        with:
+          host: ${{ secrets.AWS_EC2_HOST }}
+          username: ${{ secrets.AWS_EC2_USER }}
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          port: ${{ secrets.AWS_EC2_SSH_PORT }}
+          command_timeout: 12m
+          envs: UK_REGISTRATION_OPEN
+          script: bash /var/www/laravel/deploy/uk/deploy.sh uk-academy-backends.agrisiti.com

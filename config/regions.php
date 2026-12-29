@@ -6,17 +6,14 @@
 */
 return [
     /*
-    | Set when this server and its database serve one region only (the UK has its
-    | own, in London). Requests for another region are then refused. Leave empty
+    | Set when this copy and its database serve one region only (the UK has its
+    | own: deploy/uk/README.md). Requests for another region are then refused. Leave empty
     | to serve every region from one database.
     */
     'only' => env('APP_REGION') ?: null,
 
-    // The admin panel of the other region's server, linked from this one
+    // The admin panel of the other region, linked from this one
     'other_admin_url' => env('OTHER_ADMIN_URL') ?: null,
-
-    // Used once by `php artisan admin:ensure` on a new server
-    'first_admin' => ['email' => env('FIRST_ADMIN_EMAIL'), 'password' => env('FIRST_ADMIN_PASSWORD')],
 
     'ng' => [
         'site_name' => 'Agrisiti Academy',
