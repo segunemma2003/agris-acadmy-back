@@ -778,6 +778,7 @@ class UssdService
             return Course::where('category_id', $categoryId)
                 ->where('is_published', true)
                 ->where('is_staff_only', false)
+                ->whereIn('region', \App\Support\Region::reach(\App\Support\Region::NG)) // the dial code only works in Nigeria
                 ->orderByDesc('enrollment_count')
                 ->limit(5)
                 ->get()

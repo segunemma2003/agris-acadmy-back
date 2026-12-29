@@ -54,6 +54,15 @@ Route::prefix('locations')->group(function () {
 });
 
 // Public routes
+// What the regional site the visitor is on (X-Region header) currently offers
+Route::get('/site', function () {
+    $region = \App\Support\Region::fromRequest();
+
+    return response()->json(['success' => true, 'data' => [
+        'region' => $region,
+        'registration_open' => \App\Support\Region::registrationOpen($region),
+    ]]);
+});
 Route::get('/participant/options', [\App\Http\Controllers\Api\ParticipantOptionsController::class, 'index']);
 Route::post('/register', [AuthController::class, 'register']);
 Route::get('/organisations', [OrganisationController::class, 'index']);

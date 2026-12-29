@@ -164,6 +164,7 @@ class CourseController extends Controller
 
         // Get recommended courses (limit to 2)
         $recommendedCourses = $course->recommendations()
+            ->whereHas('recommendedCourse', fn ($q) => $q->visibleTo())
             ->with('recommendedCourse:id,title,image,slug,short_description')
             ->limit(2)
             ->get()

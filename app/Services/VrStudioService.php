@@ -91,7 +91,8 @@ class VrStudioService
             return $query->whereHas('enrollments.user', fn ($q) => $q->whereRaw('LOWER(location) = LOWER(?)', [$location]));
         }
         if ($user->role === 'admin') {
-            return $query;
+            return $user->region === \App\Support\Region::ALL ? $query
+                : $query->where('region', $user->region);
         }
 
         return $query->whereRaw('1 = 0');

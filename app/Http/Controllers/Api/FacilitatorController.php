@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use OpenApi\Annotations as OA;
 use App\Models\User;
+use App\Support\Region;
 use Illuminate\Http\Request;
 
 class FacilitatorController extends Controller
@@ -38,6 +39,7 @@ class FacilitatorController extends Controller
         $facilitators = User::where('role', 'facilitator')
             ->where('is_active', true)
             ->where('location', $userLocation)
+            ->whereIn('region', Region::reach(Region::for($user)))
             ->select('id', 'name', 'email', 'avatar', 'bio', 'location', 'phone')
             ->get()
             ->map(function ($facilitator) {
@@ -73,6 +75,7 @@ class FacilitatorController extends Controller
     public function instructors(Request $request)
     {
         $instructors = User::whereIn('role', ['tutor', 'facilitator'])
+            ->whereIn('region', Region::reach(Region::for($request->user())))
             ->where('is_active', true)
             ->select('id', 'name', 'email', 'avatar', 'bio', 'location', 'phone', 'role')
             ->get()

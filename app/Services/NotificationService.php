@@ -95,10 +95,12 @@ class NotificationService
         string $message,
         ?string $actionType = null,
         ?int $actionId = null,
-        ?array $data = null
+        ?array $data = null,
+        ?string $region = null // only staff who cover this region
     ): void {
         $users = User::where('role', $role)
             ->where('is_active', true)
+            ->when($region, fn ($q) => $q->whereIn('region', \App\Support\Region::reach($region)))
             ->get();
 
         self::createForUsers($users, $type, $title, $message, $actionType, $actionId, $data);

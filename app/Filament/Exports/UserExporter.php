@@ -5,6 +5,7 @@ namespace App\Filament\Exports;
 use App\Models\StudentProgress;
 use App\Models\User;
 use App\Support\ParticipantProfile as PP;
+use App\Support\Region;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
@@ -39,6 +40,11 @@ class UserExporter extends Exporter
 
     public static function modifyQuery(Builder $query): Builder
     {
+        // The export runs on the queue, away from the admin's session: fix the region now
+        if ($region = Region::scope()) {
+            Region::apply($query, $region);
+        }
+
         return $query->with(['facilitator:id,name', 'enrollments.course:id,title'])
             ->withCount([
                 'enrollments',
@@ -60,6 +66,7 @@ class UserExporter extends Exporter
             ExportColumn::make('email')->label('Email'),
             ExportColumn::make('phone')->label('Phone'),
             ExportColumn::make('role')->label('Role'),
+            ExportColumn::make('region')->label('Region')->formatStateUsing(fn ($state) => Region::OPTIONS[$state] ?? $state),
             ExportColumn::make('is_staff')->label('Staff')->formatStateUsing($yesNo),
             ExportColumn::make('is_active')->label('Active')->formatStateUsing($yesNo),
             ExportColumn::make('locale')->label('Language'),

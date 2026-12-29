@@ -24,9 +24,9 @@ class FacilitatorAssignmentService
             return null;
         }
 
-        $facilitator = $this->findByLga($lga, $state)
-            ?? $this->findByState($state !== '' ? $state : $location)
-            ?? $this->findByLocation($location !== '' ? $location : $state);
+        $facilitator = $this->findByLga($lga, $state, $student->region)
+            ?? $this->findByState($state !== '' ? $state : $location, $student->region)
+            ?? $this->findByLocation($location !== '' ? $location : $state, $student->region);
 
         if ($facilitator) {
             $student->update([
@@ -51,13 +51,13 @@ class FacilitatorAssignmentService
         return $this->assign($student);
     }
 
-    private function findByLga(string $lga, string $state): ?User
+    private function findByLga(string $lga, string $state, string $region): ?User
     {
         if ($lga === '') {
             return null;
         }
 
-        $candidates = $this->activeFacilitators()->filter(function (User $facilitator) use ($lga, $state) {
+        $candidates = $this->activeFacilitators($region)->filter(function (User $facilitator) use ($lga, $state) {
             $lgas = $this->normalizeList($facilitator->covered_lgas ?? []);
             if (! $this->listContains($lgas, $lga)) {
                 return false;
@@ -75,13 +75,13 @@ class FacilitatorAssignmentService
         return $this->pickLeastLoaded($candidates);
     }
 
-    private function findByState(string $state): ?User
+    private function findByState(string $state, string $region): ?User
     {
         if ($state === '') {
             return null;
         }
 
-        $candidates = $this->activeFacilitators()->filter(function (User $facilitator) use ($state) {
+        $candidates = $this->activeFacilitators($region)->filter(function (User $facilitator) use ($state) {
             $states = $this->normalizeList($facilitator->covered_states ?? []);
             if ($this->listContains($states, $state)) {
                 return true;
@@ -94,13 +94,13 @@ class FacilitatorAssignmentService
         return $this->pickLeastLoaded($candidates);
     }
 
-    private function findByLocation(string $location): ?User
+    private function findByLocation(string $location, string $region): ?User
     {
         if ($location === '') {
             return null;
         }
 
-        $candidates = $this->activeFacilitators()->filter(function (User $facilitator) use ($location) {
+        $candidates = $this->activeFacilitators($region)->filter(function (User $facilitator) use ($location) {
             if ($this->placeMatches((string) ($facilitator->location ?? ''), $location)
                 || $this->placeMatches((string) ($facilitator->state ?? ''), $location)
                 || $this->placeMatches((string) ($facilitator->lga ?? ''), $location)
@@ -120,10 +120,11 @@ class FacilitatorAssignmentService
     /**
      * @return Collection<int, User>
      */
-    private function activeFacilitators(): Collection
+    private function activeFacilitators(string $region): Collection
     {
         return User::query()
             ->where('role', 'facilitator')
+            ->whereIn('region', \App\Support\Region::reach($region))
             ->where('is_active', true)
             ->withCount('assignedLearners')
             ->get();
@@ -199,7 +200,8 @@ class FacilitatorAssignmentService
     private function alertAdmins(User $student): void
     {
         try {
-            $admins = User::where('role', 'admin')->where('is_active', true)->get();
+            $admins = User::where('role', 'admin')->where('is_active', true)
+                ->whereIn('region', \App\Support\Region::reach($student->region))->get();
             if ($admins->isNotEmpty()) {
                 Notification::send($admins, new FacilitatorQueueAlert($student));
             }

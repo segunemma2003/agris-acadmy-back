@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Support\CvTemplates;
+use App\Support\Region;
 
 /**
  * Drafts CV wording with Claude (headline, summary, a job description,
@@ -26,14 +27,16 @@ class CvWriterService
         $cv = $this->cvs->collect($user, $details, $template);
 
         $system = implode("\n", [
-            'You help young Nigerian agricultural workers write their CVs on the Agrisiti Academy platform.',
+            $user->region === Region::UK
+                ? 'You help people in the UK who are training in growing and farming write their CVs on the Agrisiti Learn platform. Use British English.'
+                : 'You help young Nigerian agricultural workers write their CVs on the Agrisiti Academy platform.',
             'Write in clear, simple, professional English that an employer in the target country expects.',
             'Use ONLY the facts given. Never invent employers, job titles, dates, qualifications, certificates or numbers.',
             'Where a number would make a point stronger but none is given, put a short placeholder in square brackets, e.g. [number] birds, for the learner to fill in.',
             'Write in the first person without "I" (CV style). No markdown, no headings, no quotation marks, no commentary — output only the requested text.',
         ]);
 
-        $context = "Target country: " . ($country ?: 'Nigeria') . "\nCV style: {$tpl['label']}\n\nCandidate record:\n" . $this->describe($cv);
+        $context = "Target country: " . ($country ?: Region::setting('country', $user)) . "\nCV style: {$tpl['label']}\n\nCandidate record:\n" . $this->describe($cv);
         if ($notes) {
             $context .= "\n\nThe candidate's own rough notes:\n" . $notes;
         }

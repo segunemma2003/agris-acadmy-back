@@ -84,8 +84,9 @@ class OrganisationResource extends Resource
                             ->label('Type')
                             ->options(Organisation::TYPES),
                         Forms\Components\TextInput::make('sector'),
+                        \App\Filament\Support\RegionFields::select('The website this organisation belongs to.'),
                         Forms\Components\TextInput::make('country')
-                            ->default('Nigeria')
+                            ->default(fn () => \App\Support\Region::scope() === \App\Support\Region::UK ? 'United Kingdom' : 'Nigeria')
                             ->required(),
                         Forms\Components\TextInput::make('state'),
                         Forms\Components\TextInput::make('lga'),
@@ -131,6 +132,7 @@ class OrganisationResource extends Resource
                     ->label('Type')
                     ->formatStateUsing(fn (?string $state) => Organisation::TYPES[$state] ?? $state)
                     ->toggleable(),
+                \App\Filament\Support\RegionFields::column(),
                 Tables\Columns\TextColumn::make('country')
                     ->searchable()
                     ->sortable(),

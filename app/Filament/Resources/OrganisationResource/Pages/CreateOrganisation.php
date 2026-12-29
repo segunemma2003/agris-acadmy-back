@@ -29,6 +29,7 @@ class CreateOrganisation extends CreateRecord
                 'email' => $data['contact_email'],
                 'password' => Hash::make($data['contact_password']),
                 'role' => 'organisation',
+                'region' => $data['region'] ?? \App\Support\Region::NG,
                 'is_active' => true,
             ]);
 

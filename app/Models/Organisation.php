@@ -21,6 +21,7 @@ class Organisation extends Model
 
     protected $fillable = [
         'user_id',
+        'region',
         'name',
         'description',
         'sector',

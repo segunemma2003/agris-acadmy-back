@@ -190,12 +190,14 @@ class ProcessStudentRegistrationWithCSV implements ShouldQueue
         try {
             // Get default course (first featured course, or first published course)
             $course = Course::where('is_published', true)
+                ->whereIn('region', \App\Support\Region::reach($this->user->region))
                 ->where('is_featured', true)
                 ->orderBy('created_at', 'desc')
                 ->first();
             
             if (!$course) {
                 $course = Course::where('is_published', true)
+                ->whereIn('region', \App\Support\Region::reach($this->user->region))
                     ->orderBy('created_at', 'desc')
                     ->first();
             }

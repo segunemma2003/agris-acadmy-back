@@ -62,7 +62,9 @@ class Messaging
         $la = strtolower(trim((string) $a->location));
         $lb = strtolower(trim((string) $b->location));
 
-        return $la !== '' && $la === $lb;
+        $sameRegion = $a->region === $b->region || in_array(Region::ALL, [$a->region, $b->region], true);
+
+        return $sameRegion && $la !== '' && $la === $lb;
     }
 
     /**
@@ -113,6 +115,7 @@ class Messaging
         $loc = strtolower(trim((string) $user->location));
         if ($user->role === 'student' && $loc !== '') {
             $facilitators = User::where('role', 'facilitator')->where('is_active', true)
+                ->whereIn('region', Region::reach(Region::for($user)))
                 ->whereRaw('LOWER(TRIM(location)) = ?', [$loc])->tap($nameFilter)->orderBy('name')->get()
                 ->map(fn ($u) => $person($u, 'facilitator'))->all();
         }

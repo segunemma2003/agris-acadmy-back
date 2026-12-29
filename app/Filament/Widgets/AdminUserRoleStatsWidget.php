@@ -45,7 +45,7 @@ class AdminUserRoleStatsWidget extends BaseWidget
                 TextColumn::make('count')
                     ->label('Count')
                     ->getStateUsing(function ($record) {
-                        if ($record->role === 'student') {
+                        if ($record->role === 'student' && \App\Support\Region::scope() !== \App\Support\Region::UK) {
                             return self::TOTAL_ONLINE_ENROLLED;
                         }
 

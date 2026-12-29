@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\Region;
 use Emmadonjo\Naija\Naija;
 use Emmadonjo\Naija\Exception\StateException;
 use Illuminate\Support\Facades\Cache;
@@ -11,6 +12,14 @@ class LocationController extends Controller
 {
     public function states()
     {
+        // Regions with their own list of places (UK: council areas and nations)
+        if ($places = Region::setting('places', Region::fromRequest())) {
+            return response()->json([
+                'success' => true,
+                'data' => array_map(fn ($p) => ['key' => \Illuminate\Support\Str::slug($p, '_'), 'name' => $p], $places),
+            ]);
+        }
+
         $states = Cache::rememberForever('nigeria_states', function () {
             return collect(Naija::states())
                 ->map(fn ($s, $key) => [
@@ -28,6 +37,10 @@ class LocationController extends Controller
 
     public function lgas(string $state)
     {
+        if (Region::setting('places', Region::fromRequest())) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
         $key = strtolower(trim(str_replace([' ', '-'], '_', $state)));
 
         $cacheKey = "nigeria_lgas_{$key}";

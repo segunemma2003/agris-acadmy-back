@@ -41,6 +41,9 @@ class AppServiceProvider extends ServiceProvider
             \Livewire\Livewire::component($name, \App\Livewire\AdminDatabaseNotifications::class);
         }
 
+        // Regional sites: limits staff panels and the partner dashboard to a region
+        \App\Support\Region::register();
+
         // Every admin can open and download any export, not only the one who ran it
         \Illuminate\Support\Facades\Gate::policy(\Filament\Actions\Exports\Models\Export::class, \App\Policies\ExportPolicy::class);
     }

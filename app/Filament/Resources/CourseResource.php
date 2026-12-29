@@ -7,6 +7,8 @@ use App\Filament\Resources\CourseResource\RelationManagers;
 use App\Models\Category;
 use App\Models\Course;
 use App\Models\User;
+use App\Filament\Support\RegionFields;
+use App\Support\Region;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -22,12 +24,27 @@ class CourseResource extends Resource
 
     protected static ?string $navigationGroup = 'Course Management';
 
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return parent::canEdit($record) && Region::canManage($record);
+    }
+
+    public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return parent::canDelete($record) && Region::canManage($record);
+    }
+
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
                 Forms\Components\Section::make('Basic Information')
                     ->schema([
+                        RegionFields::select('The website this course appears on. "All regions" shows it on both.')
+                            ->afterStateUpdated(function (callable $set) {
+                                $set('tutor_id', null);
+                                $set('tutors', []);
+                            }),
                         Forms\Components\Select::make('category_id')
                             ->label('Category')
                             ->relationship('category', 'name')
@@ -36,14 +53,14 @@ class CourseResource extends Resource
                             ->preload(),
                         Forms\Components\Select::make('tutor_id')
                             ->label('Primary Tutor')
-                            ->relationship('tutor', 'name', fn ($query) => $query->where('role', 'tutor'))
+                            ->relationship('tutor', 'name', fn ($query, Forms\Get $get) => RegionFields::tutors($query, $get('region')))
                             ->required()
                             ->searchable()
                             ->preload()
                             ->helperText('Primary tutor for backward compatibility'),
                         Forms\Components\Select::make('tutors')
                             ->label('Additional Tutors')
-                            ->relationship('tutors', 'name', fn ($query) => $query->where('role', 'tutor'))
+                            ->relationship('tutors', 'name', fn ($query, Forms\Get $get) => RegionFields::tutors($query, $get('region')))
                             ->multiple()
                             ->searchable()
                             ->preload()
@@ -148,7 +165,7 @@ class CourseResource extends Resource
                     ->schema([
                         Forms\Components\TextInput::make('price')
                             ->numeric()
-                            ->prefix('$')
+                            ->prefix(fn (Forms\Get $get) => RegionFields::currency($get('region')))
                             ->default(0),
                         Forms\Components\Toggle::make('is_free')
                             ->default(false),
@@ -194,6 +211,7 @@ class CourseResource extends Resource
                 Tables\Columns\TextColumn::make('title')
                     ->searchable()
                     ->sortable(),
+                RegionFields::column(),
                 Tables\Columns\TextColumn::make('category.name')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('tutor.name')
@@ -242,6 +260,7 @@ class CourseResource extends Resource
                     ->url(fn (\App\Models\Course $record): string => static::getUrl('edit', ['record' => $record]) . '?activeRelationManager=3')
                     ->tooltip('View enrolled participants and generate certificates'),
                 Tables\Actions\Action::make('transferOwnership')
+                    ->visible(fn (Course $record) => Region::canManage($record))
                     ->label('Transfer ownership')
                     ->icon('heroicon-o-arrow-right-circle')
                     ->color('warning')
@@ -249,8 +268,7 @@ class CourseResource extends Resource
                         Forms\Components\Select::make('tutor_id')
                             ->label('New primary tutor')
                             ->options(
-                                fn () => User::query()
-                                    ->where('role', 'tutor')
+                                fn (Course $record) => RegionFields::tutors(User::query(), $record->region)
                                     ->where('is_active', true)
                                     ->orderBy('name')
                                     ->pluck('name', 'id')

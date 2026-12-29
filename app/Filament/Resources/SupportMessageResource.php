@@ -61,6 +61,7 @@ class SupportMessageResource extends Resource
                 Tables\Columns\TextColumn::make('name')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('email')->searchable(),
                 Tables\Columns\TextColumn::make('subject')->searchable()->limit(40),
+                \App\Filament\Support\RegionFields::column(),
                 Tables\Columns\TextColumn::make('user.name')
                     ->label('Linked Account')
                     ->placeholder('Guest')

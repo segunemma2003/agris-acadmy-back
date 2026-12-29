@@ -716,13 +716,15 @@ class ChatbotController extends Controller
                 'New Chatbot Lead',
                 $message,
                 'chatbot_lead',
-                $session->id
+                $session->id,
+                region: $session->region
             );
 
-            $admins = User::where('role', 'admin')->where('is_active', true)->get();
+            $admins = User::where('role', 'admin')->where('is_active', true)
+                ->whereIn('region', \App\Support\Region::reach($session->region))->get();
             foreach ($admins as $admin) {
                 Mail::to($admin->email)->queue(
-                    new AdminNotificationMail($admin, 'New Chatbot Lead — Agrisiti Academy', $message)
+                    new AdminNotificationMail($admin, 'New Chatbot Lead — ' . \App\Support\Region::setting('site_name', $session->region), $message)
                 );
             }
         } catch (\Throwable $e) {

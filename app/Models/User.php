@@ -27,6 +27,7 @@ class User extends Authenticatable implements FilamentUser
         'email',
         'password',
         'role',
+        'region',
         'is_staff',
         'locale',
         'notification_preferences',
@@ -61,6 +62,9 @@ class User extends Authenticatable implements FilamentUser
         'employment_type', 'work_started_month', 'work_started_year', 'work_organisation', 'work_sector',
         'main_commodity', 'income_band', 'value_chain', 'value_chain_track', 'value_chain_track_other', 'training_objective',
     ];
+
+    /** Regional site this person belongs to (App\Support\Region); "all" for an admin = superadmin. */
+    protected $attributes = ['region' => 'ng'];
 
     /**
      * The attributes that should be hidden for serialization.

@@ -42,6 +42,11 @@ class CourseAudience
             self::filters($q, $a, $course);
         }
 
+        // Only people who can see the course on their site
+        if ($course->region !== Region::ALL) {
+            $q->whereIn('region', Region::reach($course->region));
+        }
+
         if ($course->is_staff_only) {
             $q->where('is_active', true)->where(fn ($w) => $w->where('is_staff', true)->orWhereIn('role', User::STAFF_ROLES));
         }

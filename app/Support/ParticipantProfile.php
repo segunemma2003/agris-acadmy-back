@@ -358,23 +358,34 @@ class ParticipantProfile
         'training_objective' => 'Post-training objective',
     ];
 
+    /** The UK site doesn't ask the programme questions, so its CVs need only these. */
+    public const CV_REQUIRED_UK = [
+        'date_of_birth' => 'Date of birth',
+        'phone' => 'Phone number',
+        'state' => 'Council area or nation',
+    ];
+
     /** @return array<string,string>  missing field => label (empty when the CV can unlock) */
     public static function missingForCv(\App\Models\User $user): array
     {
-        return array_filter(self::CV_REQUIRED, fn ($label, $field) => blank($user->getAttribute($field)), ARRAY_FILTER_USE_BOTH);
+        return array_filter($user->region === Region::UK ? self::CV_REQUIRED_UK : self::CV_REQUIRED, fn ($label, $field) => blank($user->getAttribute($field)), ARRAY_FILTER_USE_BOTH);
     }
 
     /** Limit a users query to learners whose CV is unlocked. */
     public static function scopeCvReady($query)
     {
-        foreach (array_keys(self::CV_REQUIRED) as $field) {
-            $query->whereNotNull($field);
-            if ($field !== 'date_of_birth') {
-                $query->where($field, '!=', '');
+        $answered = function ($q, array $required) {
+            foreach (array_keys($required) as $field) {
+                $q->whereNotNull($field);
+                if ($field !== 'date_of_birth') {
+                    $q->where($field, '!=', '');
+                }
             }
-        }
+        };
 
-        return $query;
+        return $query->where(fn ($q) => $q
+            ->where(fn ($w) => $answered($w->where('region', '!=', Region::UK), self::CV_REQUIRED))
+            ->orWhere(fn ($w) => $answered($w->where('region', Region::UK), self::CV_REQUIRED_UK)));
     }
 
     /**

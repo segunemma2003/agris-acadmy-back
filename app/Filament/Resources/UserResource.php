@@ -6,6 +6,8 @@ use App\Filament\Exports\UserExporter;
 use App\Filament\Resources\UserResource\Pages;
 use App\Filament\Resources\UserResource\RelationManagers;
 use App\Models\User;
+use App\Filament\Support\RegionFields;
+use App\Support\Region;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -51,6 +53,16 @@ class UserResource extends Resource
         };
     }
 
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return parent::canEdit($record) && Region::canManage($record);
+    }
+
+    public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return parent::canDelete($record) && Region::canManage($record);
+    }
+
     public static function form(Form $form): Form
     {
         return $form
@@ -86,6 +98,7 @@ class UserResource extends Resource
                             ->default('student')
                             ->live()
                             ->helperText('Organisation = hosts interns. Partner = funder who views the program dashboard. Only admins create either.'),
+                        RegionFields::select('Learners and tutors belong to one region. An admin with "All regions" is a superadmin; an admin with one region only sees that region.'),
                         Forms\Components\Textarea::make('bio')
                             ->rows(3)
                             ->columnSpanFull(),
@@ -277,6 +290,7 @@ class UserResource extends Resource
                         'partner' => 'success',
                         default => 'gray',
                     }),
+                RegionFields::column(),
                 Tables\Columns\TextColumn::make('facilitator.name')
                     ->label('Facilitator')
                     ->toggleable()

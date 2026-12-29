@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ExportResource\Pages;
+use App\Support\Region;
 use Filament\Actions\Exports\Models\Export;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -28,6 +29,15 @@ class ExportResource extends Resource
 
     protected static ?int $navigationSort = 99;
 
+    /** Regional admins only see downloads run by people in their region. */
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()
+            ->when(Region::lockedTo(), fn ($q, $region) => $q->whereIn(
+                'user_id', \App\Models\User::withoutGlobalScopes()->where('region', $region)->select('id')
+            ));
+    }
+
     public static function canCreate(): bool
     {
         return false;
@@ -35,7 +45,7 @@ class ExportResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $running = Export::whereNull('completed_at')->where('created_at', '>=', now()->subDay())->count();
+        $running = static::getEloquentQuery()->whereNull('completed_at')->where('created_at', '>=', now()->subDay())->count();
 
         return $running ? (string) $running : null;
     }

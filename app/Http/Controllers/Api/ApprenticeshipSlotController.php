@@ -33,7 +33,8 @@ class ApprenticeshipSlotController extends Controller
             ->where(function ($q) {
                 $q->whereNull('application_deadline')->orWhere('application_deadline', '>=', now()->toDateString());
             })
-            ->whereHas('organisation', fn ($q) => $q->where('is_approved', true))
+            ->whereHas('organisation', fn ($q) => $q->where('is_approved', true)
+                ->whereIn('region', \App\Support\Region::reach(\App\Support\Region::for($user))))
             ->with(['organisation:id,name,state,lga', 'requiredCourse:id,title']);
 
         if ($state = $request->query('state')) {

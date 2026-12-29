@@ -52,6 +52,10 @@ class AdminPanelProvider extends PanelProvider
                     ? \Illuminate\Support\Facades\Blade::render('@livewire(\App\Livewire\AdminDatabaseNotifications::class)')
                     : '',
             )
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::GLOBAL_SEARCH_BEFORE,
+                fn (): View => view('filament.admin.region-switch'),
+            )
             ->colors([
                 'primary' => Color::Green,
                 'gray' => Color::Slate,

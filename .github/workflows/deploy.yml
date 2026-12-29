@@ -262,6 +262,12 @@ jobs:
             update_env "FRONTEND_URL" "https://academy.agrisiti.com"
             update_env "VR_STUDIO_URL" "https://agrisiti-vr-studio.netlify.app"
 
+            # Once the UK has its own server, this one serves only the main site
+            if [ "${{ vars.UK_DEPLOY_ENABLED }}" = "true" ]; then
+              update_env "APP_REGION" "ng"
+              update_env "OTHER_ADMIN_URL" "https://uk-academy-backends.agrisiti.com/admin"
+            fi
+
             # Set session secure cookie for HTTPS
             update_env "SESSION_SECURE_COOKIE" "true"
             update_env "SESSION_SAME_SITE" "lax"
@@ -735,3 +741,73 @@ jobs:
           fi
 
           echo "✅ Deployment verification complete"
+
+  # The UK site's own server and database, in London (deploy/uk/README.md).
+  # Off until the repository variable UK_DEPLOY_ENABLED is "true".
+  deploy-uk:
+    needs: test
+    runs-on: ubuntu-latest
+    if: vars.UK_DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-uk
+      cancel-in-progress: false
+    env:
+      UK_DOMAIN: uk-academy-backends.agrisiti.com
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, xml, bcmath, mysql, gd, intl, zip
+          tools: composer:v2
+
+      - name: Build
+        run: |
+          composer install --prefer-dist --no-dev --optimize-autoloader --no-interaction --no-progress
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Prepare settings
+        env:
+          UK_APP_KEY: ${{ secrets.UK_APP_KEY }}
+          UK_DB_HOST: ${{ secrets.UK_DB_HOST }}
+          UK_DB_PASSWORD: ${{ secrets.UK_DB_PASSWORD }}
+          UK_ADMIN_EMAIL: ${{ secrets.UK_ADMIN_EMAIL }}
+          UK_ADMIN_PASSWORD: ${{ secrets.UK_ADMIN_PASSWORD }}
+          UK_ANTHROPIC_API_KEY: ${{ secrets.UK_ANTHROPIC_API_KEY }}
+          UK_REGISTRATION_OPEN: ${{ vars.UK_REGISTRATION_OPEN }}
+          UK_ENQUIRY_EMAIL: ${{ vars.UK_ENQUIRY_EMAIL }}
+          MAIL_MAILER: ${{ secrets.MAIL_MAILER }}
+          MAIL_HOST: ${{ secrets.MAIL_HOST }}
+          MAIL_PORT: ${{ secrets.MAIL_PORT }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_ENCRYPTION: ${{ secrets.MAIL_ENCRYPTION }}
+          MAIL_FROM_ADDRESS: ${{ secrets.MAIL_FROM_ADDRESS }}
+        run: |
+          umask 077
+          python3 deploy/uk/make-env.py > "$RUNNER_TEMP/agrisiti-uk.env"
+
+      - name: Deploy
+        env:
+          HOST: ${{ secrets.UK_EC2_HOST }}
+          SSH_KEY: ${{ secrets.UK_EC2_SSH_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          SSH="ssh -i $RUNNER_TEMP/key -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30"
+          $SSH "ubuntu@$HOST" 'sudo mkdir -p /var/www/agrisiti-uk && sudo chown "$USER" /var/www/agrisiti-uk'
+          # Never touches uploads, logs or settings already on the server
+          rsync -az --delete --no-perms --chmod=D755,F644 -e "$SSH" \
+            --exclude=/.git --exclude=/.github --exclude=/node_modules --exclude=/tests --exclude=/.env \
+            --exclude=/storage --exclude=/bootstrap/cache --exclude=/public/storage \
+            ./ "ubuntu@$HOST:/var/www/agrisiti-uk/"
+          rsync -a --chmod=F600 -e "$SSH" "$RUNNER_TEMP/agrisiti-uk.env" "ubuntu@$HOST:agrisiti-uk.env"
+          $SSH "ubuntu@$HOST" "bash /var/www/agrisiti-uk/deploy/uk/server.sh $UK_DOMAIN"
+
+      - name: Remove keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key" "$RUNNER_TEMP/agrisiti-uk.env"

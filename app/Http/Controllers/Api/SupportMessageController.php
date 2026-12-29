@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\EnquiryMail;
 use App\Models\SupportMessage;
 use App\Services\NotificationService;
+use App\Support\Region;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use OpenApi\Annotations as OA;
 
 class SupportMessageController extends Controller
@@ -39,6 +43,7 @@ class SupportMessageController extends Controller
         ]);
 
         $data['user_id'] = $request->user('sanctum')?->id;
+        $data['region'] = Region::fromRequest();
 
         $supportMessage = SupportMessage::create($data);
 
@@ -49,7 +54,17 @@ class SupportMessageController extends Controller
             "{$supportMessage->name} sent a message: \"{$supportMessage->subject}\"",
             'support_message',
             $supportMessage->id,
+            region: $supportMessage->region,
         );
+
+        // Saved first, so a mail problem never loses the enquiry
+        if ($inbox = Region::setting('enquiry_email', $supportMessage->region)) {
+            try {
+                Mail::to($inbox)->queue(new EnquiryMail($supportMessage));
+            } catch (\Throwable $e) {
+                Log::warning('Enquiry email failed', ['support_message_id' => $supportMessage->id, 'error' => $e->getMessage()]);
+            }
+        }
 
         return response()->json([
             'success' => true,

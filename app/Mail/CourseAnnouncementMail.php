@@ -32,7 +32,7 @@ class CourseAnnouncementMail extends Mailable implements ShouldQueue
                 'user' => $this->user,
                 'course' => $this->course,
                 'note' => $this->note,
-                'url' => rtrim(config('services.frontend.url', 'https://academy.agrisiti.com'), '/') . '/courses/' . $this->course->slug,
+                'url' => \App\Support\Region::url('/courses/' . $this->course->slug, $this->user),
             ]);
     }
 

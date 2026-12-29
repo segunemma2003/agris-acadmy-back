@@ -41,7 +41,8 @@ class OrganisationController extends Controller
      */
     public function index()
     {
-        $orgs = Organisation::where('is_approved', true)->orderBy('name')
+        $orgs = Organisation::where('is_approved', true)
+            ->whereIn('region', \App\Support\Region::reach(\App\Support\Region::fromRequest()))->orderBy('name')
             ->get(['id', 'name', 'state', 'organisation_type']);
 
         return response()->json(['success' => true, 'data' => $orgs]);
@@ -55,6 +56,11 @@ class OrganisationController extends Controller
      */
     public function register(Request $request)
     {
+        $region = \App\Support\Region::fromRequest();
+        if (! \App\Support\Region::registrationOpen($region)) {
+            return response()->json(['success' => false, 'message' => 'Sign-up isn’t open yet. Please contact us to register your interest.'], 403);
+        }
+
         $request->validate([
             'contact_name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
@@ -65,17 +71,18 @@ class OrganisationController extends Controller
             'country' => 'required|string|max:100',
             'talent_needs' => 'required|string|max:5000',
             // Nigerian organisations give their state; others their city
-            'state' => 'required_if:country,Nigeria|nullable|string|max:255',
+            'state' => ($region === \App\Support\Region::NG ? 'required_if:country,Nigeria|' : '') . 'nullable|string|max:255',
             'city' => 'exclude_if:country,Nigeria|required|string|max:120',
         ]);
 
-        [$user, $organisation] = DB::transaction(function () use ($request) {
+        [$user, $organisation] = DB::transaction(function () use ($request, $region) {
             $user = User::create([
                 'name' => $request->contact_name,
                 'email' => $request->email,
                 'password' => Hash::make($request->password),
                 'phone' => $request->phone,
                 'role' => 'organisation',
+                'region' => $region,
                 'is_active' => true,
             ]);
             $organisation = Organisation::create([
@@ -91,7 +98,7 @@ class OrganisationController extends Controller
         try {
             $place = $organisation->country === 'Nigeria'
                 ? trim(($organisation->lga ? $organisation->lga . ', ' : '') . $organisation->state)
-                : trim(($organisation->city ? $organisation->city . ', ' : '') . $organisation->country);
+                : implode(', ', array_filter([$organisation->city, $organisation->state, $organisation->country]));
             Mail::raw(
                 "A new organisation registered and is waiting for approval.\n\n"
                 . "Organisation: {$organisation->name}\n"

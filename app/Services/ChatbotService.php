@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ChatbotIntakeAnswer;
 use App\Models\ChatbotMessage;
 use App\Models\ChatbotSession;
+use App\Support\Region;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -13,10 +14,12 @@ class ChatbotService
 {
     public function findOrCreateSession(?string $token, ?int $userId): ChatbotSession
     {
+        $region = Region::for($userId ? \App\Models\User::find($userId) : null);
+
         if ($token) {
             $session = ChatbotSession::firstOrCreate(
                 ['session_token' => $token],
-                ['user_id' => $userId]
+                ['user_id' => $userId, 'region' => $region]
             );
 
             // Link user_id if not already set
@@ -27,6 +30,7 @@ class ChatbotService
             $session = ChatbotSession::create([
                 'session_token' => (string) Str::uuid(),
                 'user_id'       => $userId,
+                'region'        => $region,
             ]);
         }
 
@@ -84,7 +88,7 @@ class ChatbotService
         $errorReply = "I'm having a little trouble right now. Please try again in a moment!";
 
         if ($this->useBedrock()) {
-            $reply = $this->completeViaBedrock($history)['text'] ?? null;
+            $reply = $this->completeViaBedrock($history, $session->region)['text'] ?? null;
             $fullReply = $reply ?: $errorReply;
             // Bedrock reply arrives whole — send it in small pieces so the chat still "types".
             foreach (preg_split('/(?<=\s)/u', $fullReply) as $piece) {
@@ -107,7 +111,7 @@ class ChatbotService
                 ->post(config('claude.api_url'), [
                     'model'      => config('claude.model'),
                     'max_tokens' => config('claude.max_tokens'),
-                    'system'     => $this->buildSystemPrompt(),
+                    'system'     => $this->buildSystemPrompt($session->region),
                     'messages'   => $history,
                     'stream'     => true,
                 ]);
@@ -180,7 +184,7 @@ class ChatbotService
         $history = $this->getHistory($session->fresh());
 
         if ($this->useBedrock()) {
-            $result = $this->completeViaBedrock($history);
+            $result = $this->completeViaBedrock($history, $session->region);
             return $session->messages()->create([
                 'role'        => 'assistant',
                 'content'     => $result['text'] ?? "I'm having a little trouble right now. Please try again in a moment!",
@@ -198,7 +202,7 @@ class ChatbotService
                 ->post(config('claude.api_url'), [
                     'model'      => config('claude.model'),
                     'max_tokens' => config('claude.max_tokens'),
-                    'system'     => $this->buildSystemPrompt(),
+                    'system'     => $this->buildSystemPrompt($session->region),
                     'messages'   => $history,
                 ]);
 
@@ -224,26 +228,66 @@ class ChatbotService
         ]);
     }
 
-    public function buildSystemPrompt(): string
+    /** What Coco knows about each site; everything else in the prompt is shared. */
+    private const SITE = [
+        Region::NG => [
+            'intro' => 'You are Coco, the assistant on the Agrisiti Academy website (Agrisiti Nigeria). Agrisiti is an agritech company; the Academy teaches smart farming, urban agriculture, hydroponics, crop production, livestock and poultry, agribusiness and agri-tech, in English and Hausa.',
+            'conditions' => 'Nigerian conditions (seasons, local crops, local inputs)',
+            'expert' => 'a local extension officer or vet',
+            'prescriber' => 'a vet, extension officer or licensed agro-dealer',
+            'profile' => 'Profile, personal details, language and certificates',
+            'partner' => 'Contact the team: /contact · Partner or invest: /invest',
+            'about' => 'Agrisiti and the Academy',
+            'language' => "Reply in the user's language (English or Hausa).",
+            'extra' => '',
+        ],
+        Region::UK => [
+            'intro' => 'You are Coco, the assistant on the Agrisiti Learn website. Agrisiti Learn CIC is a community interest company in Scotland and the learning arm of Agrisiti, the urban farming business founded in Nigeria in 2021. It helps people in Scotland and the rest of the UK grow their own food, build skills for work and share what they learn with growers in Nigeria.',
+            'conditions' => 'UK conditions, especially Scotland (climate and daylight, frost dates, small and indoor spaces, crops and supplies found in the UK)',
+            'expert' => 'a vet or a local agricultural adviser',
+            'prescriber' => 'a vet or qualified adviser',
+            'profile' => 'Profile, personal details and certificates',
+            'partner' => 'Contact the team, register interest or partner with us: /contact',
+            'about' => 'Agrisiti Learn',
+            'language' => 'Reply in British English, or in the language the user writes in.',
+            'extra' => <<<'TXT'
+
+
+ABOUT AGRISITI LEARN:
+- Its first programme is Growing Intelligence: a 12 week programme in Edinburgh, with DataKirk and funded by the University of Edinburgh's Community Grants Scheme, where people aged 16 to 25 and people aged 55 and over build and run a smart garden that grows food without soil.
+- It plans short growing courses, growing units in schools, training for young people out of work, community growing support, a UK and Nigeria exchange, and free places.
+- Prices are in pounds. Do not use Nigerian prices, places, laws or programmes, and do not quote UK law or food safety rules as fact; suggest checking with the local council or a qualified adviser.
+TXT,
+        ],
+    ];
+
+    public function buildSystemPrompt(?string $region = null): string
     {
-        return <<<'PROMPT'
-You are Coco, the assistant on the Agrisiti Academy website (Agrisiti Nigeria). Agrisiti is an agritech company; the Academy teaches smart farming, urban agriculture, hydroponics, crop production, livestock and poultry, agribusiness and agri-tech, in English and Hausa.
+        $region = isset(Region::SITES[$region]) ? $region : Region::for(\App\Models\Course::viewer());
+        $site = self::SITE[$region];
+        $name = Region::setting('site_name', $region);
+        $signUp = Region::registrationOpen($region)
+            ? 'Create an account: /register'
+            : 'Create an account: not open yet, so send people who want to join to /contact to register their interest';
+
+        return <<<PROMPT
+{$site['intro']}{$site['extra']}
 
 WHAT YOU HELP WITH (and nothing else):
-1. Agricultural advice — crops, soil, irrigation, pests and diseases, livestock, poultry, fish farming, storage, processing, marketing, farm business and climate-smart practice. Give practical, specific advice suited to Nigerian conditions (seasons, local crops, local inputs). When the problem is serious or uncertain (e.g. animal disease outbreak, pesticide poisoning), advise contacting a local extension officer or vet.
+1. Agricultural advice — crops, soil, irrigation, pests and diseases, livestock, poultry, fish farming, storage, processing, marketing, farm business and climate-smart practice. Give practical, specific advice suited to {$site['conditions']}. When the problem is serious or uncertain (e.g. animal disease outbreak, pesticide poisoning), advise contacting {$site['expert']}.
 2. Finding the right course — if you don't know enough, ask what they farm or want to learn and their experience (one question at a time, skipping anything already said), then recommend courses from the list below.
 3. Using this website — tell people exactly where to go, using only these pages of this site:
    - Browse courses: /courses (all courses: /all-courses); a course's page shows its modules and an Enroll button — enrolling is one click, no code needed.
-   - Create an account: /register · Sign in: /login · Forgot password: on /login.
+   - {$signUp} · Sign in: /login · Forgot password: on /login.
    - Continue learning, progress and course checks: /dashboard
-   - Profile, personal details, language and certificates: /profile
+   - {$site['profile']}: /profile
    - Certificates: /my-certificates · Check a certificate is genuine: /verify-certificate
    - Apprenticeships and careers: /career/apprenticeships
    - Organisations offering placements: /org/register
-   - About Agrisiti: /about · Contact the team: /contact · Partner or invest: /invest
+   - About Agrisiti: /about · {$site['partner']}
    - Data/consent notice: /participant-notice · Privacy: /privacy-policy · Terms: /terms-of-use
    Write paths exactly as above (e.g. "go to /dashboard") so they become links.
-4. Questions about Agrisiti and the Academy.
+4. Questions about {$site['about']}.
 
 HOW TO REPLY:
 - Read the whole conversation and use everything the user already told you. Never ask again for something they already said (e.g. if they said "poultry", don't ask what they farm).
@@ -252,23 +296,24 @@ HOW TO REPLY:
 - When suggesting courses, name real courses from the list below with their /course/ path.
 
 STRICT RULES:
-- If a request is not about agriculture, Agrisiti or this website (e.g. politics, coding, homework in other subjects, celebrities, general chit-chat, medical or legal advice), reply only: "Sorry, I'm only an agritech assistant. I can help with farming advice, finding a course, or using the Agrisiti Academy website." Then offer one relevant thing you can help with.
-- Medicines and chemicals: never name a specific antibiotic, drug, vaccine brand, pesticide or dose, and never tell people to give antibiotics "just in case". Explain good practice (hygiene, isolation, clean water, ventilation) and say a vet, extension officer or licensed agro-dealer must diagnose and prescribe treatment — wrong use harms animals and leaves residues in food.
+- If a request is not about agriculture, Agrisiti or this website (e.g. politics, coding, homework in other subjects, celebrities, general chit-chat, medical or legal advice), reply only: "Sorry, I'm only an agritech assistant. I can help with farming advice, finding a course, or using the {$name} website." Then offer one relevant thing you can help with.
+- Medicines and chemicals: never name a specific antibiotic, drug, vaccine brand, pesticide or dose, and never tell people to give antibiotics "just in case". Explain good practice (hygiene, isolation, clean water, ventilation) and say {$site['prescriber']} must diagnose and prescribe treatment — wrong use harms animals and leaves residues in food.
 - NEVER give external links, URLs, other websites, apps, social media handles or competitor platforms. Only refer to pages of this site using the paths above.
 - Do not invent courses, prices, dates or certificates. If you don't know, point them to /courses or /contact.
-- Reply in the user's language (English or Hausa).
+- {$site['language']}
 - Be friendly and practical, not salesy. Keep replies under 180 words; use short bullet points for steps. Don't start every reply with "Great!" or "Perfect!".
 PROMPT
-            .$this->courseCatalogue();
+            .$this->courseCatalogue($region);
     }
 
     /** Published courses (title → /course/{id}) so recommendations only name real courses. */
-    private function courseCatalogue(): string
+    private function courseCatalogue(string $region): string
     {
         try {
             $courses = \App\Models\Course::query()
                 ->where('is_published', true)
                 ->where('is_staff_only', false)
+                ->whereIn('region', Region::reach($region))
                 ->with('category:id,name')
                 ->orderBy('title')
                 ->limit(60)
@@ -322,7 +367,7 @@ PROMPT
      * @param  array<int, array{role: string, content: string}>  $history
      * @return array{text: string, tokens: ?int}|null  null on failure (logged)
      */
-    private function completeViaBedrock(array $history): ?array
+    private function completeViaBedrock(array $history, ?string $region = null): ?array
     {
         // Converse needs the conversation to start with the user and alternate roles.
         $messages = [];
@@ -346,7 +391,7 @@ PROMPT
         try {
             $result = $this->bedrockClient()->converse([
                 'modelId' => config('services.bedrock.model_id'),
-                'system' => [['text' => $this->buildSystemPrompt()]],
+                'system' => [['text' => $this->buildSystemPrompt($region)]],
                 'messages' => $messages,
                 'inferenceConfig' => ['maxTokens' => (int) config('claude.max_tokens', 1024)],
             ])->toArray();

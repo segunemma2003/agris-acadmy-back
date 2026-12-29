@@ -45,7 +45,7 @@ class RecommendationService
         $answers = $session->intakeAnswer;
         $user = $session->user_id ? User::find($session->user_id) : ($answers?->user_id ? User::find($answers->user_id) : null);
 
-        return $this->rank($answers, $user, 3);
+        return $this->rank($answers, $user, 3, $user ? null : $session->region);
     }
 
     /**
@@ -61,12 +61,13 @@ class RecommendationService
     }
 
     /** Interests + strengths → the best $limit courses, each with a label and a reason. */
-    private function rank(?ChatbotIntakeAnswer $answers, ?User $user, int $limit): array
+    private function rank(?ChatbotIntakeAnswer $answers, ?User $user, int $limit, ?string $region = null): array
     {
         $signals = $user ? $this->learnerSignals($user) : null;
 
         $courses = Course::with('category')
             ->where('is_published', true)
+            ->whereIn('region', \App\Support\Region::reach($region ?? \App\Support\Region::for($user)))
             ->when(! $user?->isStaff(), fn ($q) => $q->where('is_staff_only', false))
             ->when($signals, fn ($q) => $q->whereNotIn('id', $signals['enrolled']))
             ->get();

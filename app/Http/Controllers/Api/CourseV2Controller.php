@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\Region;
 use OpenApi\Annotations as OA;
 use App\Models\Course;
 use App\Models\Enrollment;
@@ -29,7 +30,7 @@ class CourseV2Controller extends Controller
     {
         $user = $request->user();
         
-        $cacheKey = "user_{$user->id}_daily_recommended_courses";
+        $cacheKey = "user_{$user->id}_daily_recommended_courses_" . Region::for($user);
         
         $courses = Cache::remember($cacheKey, 300, function () use ($user) {
             $enrolledCourseIds = $user->enrollments()->pluck('course_id');
@@ -96,7 +97,7 @@ class CourseV2Controller extends Controller
         $user = $request->user();
         
         // Staff also see staff-only courses, so they get their own cache entry
-        $cacheKey = 'latest_10_courses' . (Course::viewer()?->isStaff() ? '_staff' : '');
+        $cacheKey = 'latest_10_courses_' . Region::for(Course::viewer()) . (Course::viewer()?->isStaff() ? '_staff' : '');
         
         $courses = Cache::remember($cacheKey, 300, function () {
             return Course::visibleTo()
@@ -133,7 +134,7 @@ class CourseV2Controller extends Controller
         $user = $request->user(); // Can be null if not authenticated
         
         // Staff also see staff-only courses, so they get their own cache entry
-        $cacheKey = 'featured_courses' . (Course::viewer()?->isStaff() ? '_staff' : '');
+        $cacheKey = 'featured_courses_' . Region::for(Course::viewer()) . (Course::viewer()?->isStaff() ? '_staff' : '');
         
         $courses = Cache::remember($cacheKey, 300, function () {
             return Course::visibleTo()

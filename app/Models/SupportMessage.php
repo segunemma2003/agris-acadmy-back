@@ -9,6 +9,7 @@ class SupportMessage extends Model
 {
     protected $fillable = [
         'user_id',
+        'region',
         'name',
         'email',
         'subject',

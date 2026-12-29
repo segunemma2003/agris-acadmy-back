@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Support\ParticipantProfile;
+use App\Support\Region;
 
 use App\Http\Controllers\Controller;
 use OpenApi\Annotations as OA;
@@ -76,6 +77,14 @@ class AuthController extends Controller
      */
     public function register(Request $request)
     {
+        $region = Region::fromRequest();
+        if (! Region::registrationOpen($region)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sign-up is not open here yet. Please register your interest on the contact page.',
+            ], 403);
+        }
+
         $request->validate([
             'name'                  => 'required_without:first_name|nullable|string|max:255',
             'email'                 => 'required|string|email|max:255|unique:users',
@@ -84,10 +93,11 @@ class AuthController extends Controller
             // Signed paper form filed (photo uploaded after sign-up) or digital opt-in only
             'consent_method'        => 'nullable|' . ParticipantProfile::in(ParticipantProfile::CONSENT_METHOD),
             ...ParticipantProfile::profileRules(),
-            ...ParticipantProfile::requiredOnRegister(),
+            // The programme questions are for the main site; the UK form doesn't ask them
+            ...($region === Region::NG ? ParticipantProfile::requiredOnRegister() : []),
             'password'              => 'required|string|min:8|confirmed',
             'phone'                 => 'nullable|string|max:20',
-            'gender'                => 'required|string|in:male,female,other',
+            'gender'                => ($region === Region::NG ? 'required' : 'nullable') . '|string|in:male,female,other',
             'date_of_birth'         => 'required|date|before:today',
             'age'                   => 'nullable|integer|min:1|max:120',
             'location'              => 'nullable|string|max:255',
@@ -110,6 +120,7 @@ class AuthController extends Controller
             'email'         => $request->email,
             'password'      => Hash::make($request->password),
             'role'          => 'student',
+            'region'        => $region,
             'phone'         => $request->phone,
             'gender'        => $request->gender,
             'date_of_birth' => $request->date_of_birth,
@@ -444,6 +455,7 @@ class AuthController extends Controller
             'bio'            => $user->bio,
             'avatar'         => $user->avatar,
             'role'           => $user->role,
+            'region'         => $user->region,
             'locale'         => $user->locale ?? 'en',
             'facilitator_id' => $user->facilitator_id,
             'is_in_facilitator_queue' => (bool) ($user->is_in_facilitator_queue ?? false),

@@ -136,6 +136,7 @@ class SmsInactivityNudgeService
 
         return User::query()
             ->where('role', 'student')
+            ->where('region', '!=', \App\Support\Region::UK) // texts go through a Nigerian SMS sender
             ->where('is_active', true)
             ->whereNotNull('phone')
             ->whereNull('sms_opted_out_at')

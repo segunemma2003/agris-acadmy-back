@@ -99,7 +99,7 @@ class CourseResource extends Resource
                     ->schema([
                         Forms\Components\TextInput::make('price')
                             ->numeric()
-                            ->prefix('$')
+                            ->prefix(fn ($record) => \App\Filament\Support\RegionFields::currency($record?->region))
                             ->default(0),
                         Forms\Components\Toggle::make('is_free')
                             ->default(false),

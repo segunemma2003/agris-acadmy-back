@@ -30,3 +30,13 @@ Route::middleware(['web', 'auth'])->prefix('admin-tools/youtube')->group(functio
     Route::get('/connect', [\App\Http\Controllers\Admin\YouTubeConnectionController::class, 'connect'])->name('admin.youtube.connect');
     Route::get('/callback', [\App\Http\Controllers\Admin\YouTubeConnectionController::class, 'callback'])->name('admin.youtube.callback');
 });
+
+// Superadmin: show every region in the admin panel, or just one
+Route::post('/admin-tools/region', function (\Illuminate\Http\Request $request) {
+    abort_unless(\App\Support\Region::isSuperAdmin(), 403);
+    $region = $request->input('region');
+    $request->session()->put(\App\Support\Region::SESSION_KEY, isset(\App\Support\Region::SITES[$region]) ? $region : null);
+
+    // A record open on the previous page may not exist in the new region
+    return redirect()->to('/admin');
+})->middleware('auth')->name('admin.region');

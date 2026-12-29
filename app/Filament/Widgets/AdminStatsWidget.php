@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\User;
+use App\Support\Region;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -32,10 +33,18 @@ class AdminStatsWidget extends BaseWidget
             ->count();
         $activeUsersDisplay = $activeLearners + $activeStaff;
 
+        // The programme figures above are for the main site; count the UK's own records
+        $uk = Region::scope() === Region::UK;
+        if ($uk) {
+            $displayTotalUsers = $actualTotalUsers;
+            $totalOnlineEnrolled = Enrollment::distinct()->count('user_id');
+            $activeUsersDisplay = User::where('is_active', true)->count();
+        }
+
         // Calculate revenue (if you have payment tracking)
         $totalRevenue = Enrollment::sum('amount_paid') ?? 0;
 
-        return [
+        return array_values(array_filter([
             Stat::make('Total Users', $displayTotalUsers)
                 ->description('Platform users')
                 ->descriptionIcon('heroicon-m-users')
@@ -64,12 +73,12 @@ class AdminStatsWidget extends BaseWidget
                 ->descriptionIcon('heroicon-m-check-badge')
                 ->color('warning'),
 
-            Stat::make('Teams Formed', $teamsFormed)
+            $uk ? null : Stat::make('Teams Formed', $teamsFormed)
                 ->description('Total teams formed')
                 ->descriptionIcon('heroicon-m-users')
                 ->color('info'),
 
-            Stat::make('Demo Hub Visits', $demoHubVisits)
+            $uk ? null : Stat::make('Demo Hub Visits', $demoHubVisits)
                 ->description('Total demo hub visits')
                 ->descriptionIcon('heroicon-m-globe-alt')
                 ->color('primary'),
@@ -83,7 +92,7 @@ class AdminStatsWidget extends BaseWidget
                 ->description('From all enrollments')
                 ->descriptionIcon('heroicon-m-currency-dollar')
                 ->color('success'),
-        ];
+        ]));
     }
 }
 

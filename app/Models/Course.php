@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Region;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -13,6 +14,7 @@ class Course extends Model
     protected $fillable = [
         'category_id',
         'tutor_id',
+        'region',
         'title',
         'slug',
         'short_description',
@@ -157,7 +159,7 @@ class Course extends Model
      */
     /**
      * Published courses this viewer may see: staff-only courses are left out
-     * unless the viewer is staff. With no user given, the request's signed-in
+     * unless the viewer is staff, and so are other regions' courses. With no user given, the request's signed-in
      * user (Sanctum token, if any) is used — so public routes work too.
      */
     public function scopeVisibleTo($query, ?User $user = null)
@@ -167,14 +169,23 @@ class Course extends Model
         if (! $user?->isStaff()) {
             $query->where('is_staff_only', false);
         }
-        return $query;
+        return $query->whereIn($query->qualifyColumn('region'), Region::reach(Region::for($user)));
     }
 
     /** Single-course form of scopeVisibleTo(). */
     public function isVisibleTo(?User $user = null): bool
     {
         $user ??= self::viewer();
-        return $this->is_published && (! $this->is_staff_only || (bool) $user?->isStaff());
+        if (! $this->is_published || ($this->is_staff_only && ! $user?->isStaff())) {
+            return false;
+        }
+        if (in_array($this->region, Region::reach(Region::for($user)), true)) {
+            return true;
+        }
+
+        // Another region's course stays open to people already on it or teaching it
+        return $user !== null
+            && ($this->enrollments()->where('user_id', $user->id)->exists() || $this->isAccessibleByTutor($user->id));
     }
 
     /** The signed-in user on this request, also on routes without auth middleware. */
@@ -258,7 +269,8 @@ class Course extends Model
                         'course_title' => $course->title,
                         'course_slug' => $course->slug,
                         'category_id' => $course->category_id,
-                    ]
+                    ],
+                    $course->region === Region::ALL ? null : $course->region
                 );
             }
         });
@@ -279,7 +291,8 @@ class Course extends Model
                         'course_title' => $course->title,
                         'course_slug' => $course->slug,
                         'category_id' => $course->category_id,
-                    ]
+                    ],
+                    $course->region === Region::ALL ? null : $course->region
                 );
             }
         });

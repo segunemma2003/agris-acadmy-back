@@ -12,6 +12,7 @@ class ChatbotSession extends Model
     protected $fillable = [
         'session_token',
         'user_id',
+        'region',
         'last_seen_at',
         'metadata',
     ];

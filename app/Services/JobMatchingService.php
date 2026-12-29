@@ -77,7 +77,8 @@ class JobMatchingService
         $job = $this->jobProfile($slot);
 
         $cvs = LearnerCv::where('open_to_work', true)
-            ->whereHas('user', fn ($q) => \App\Support\ParticipantProfile::scopeCvReady($q->where('role', 'student')->where('is_active', true)))
+            ->whereHas('user', fn ($q) => \App\Support\ParticipantProfile::scopeCvReady($q->where('role', 'student')->where('is_active', true)
+                ->when($slot->organisation && $slot->organisation->region !== \App\Support\Region::ALL, fn ($r) => $r->whereIn('region', \App\Support\Region::reach($slot->organisation->region)))))
             ->with('user')
             ->get();
 

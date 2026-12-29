@@ -26,8 +26,7 @@ class EditCourse extends EditRecord
                     \Filament\Forms\Components\Select::make('tutor_id')
                         ->label('New primary tutor')
                         ->options(
-                            fn () => \App\Models\User::query()
-                                ->where('role', 'tutor')
+                            fn () => \App\Filament\Support\RegionFields::tutors(\App\Models\User::query(), $this->record->region)
                                 ->where('is_active', true)
                                 ->orderBy('name')
                                 ->pluck('name', 'id')

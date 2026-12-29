@@ -33,8 +33,8 @@ class TagDevStatsWidget extends BaseWidget
         $totalCourses = Course::count();
         $publishedCourses = Course::where('is_published', true)->count();
         $featuredCourses = Course::where('is_featured', true)->count();
-        $totalModules = DB::table('modules')->count();
-        $totalTopics = DB::table('topics')->count();
+        $totalModules = \App\Models\Module::count();
+        $totalTopics = \App\Models\Topic::count();
         
         // Enrollment Statistics
         $totalEnrollments = Enrollment::count();

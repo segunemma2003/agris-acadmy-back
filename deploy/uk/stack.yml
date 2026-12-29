@@ -1,0 +1,104 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Agrisiti Learn (UK) - web server and its own encrypted MySQL database.
+  Create this in the London region (eu-west-2). See deploy/uk/README.md.
+
+Parameters:
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: Key pair the pipeline uses to sign in to the server (create it in London first).
+  DatabasePassword:
+    Type: String
+    NoEcho: true
+    MinLength: 20
+    MaxLength: 41
+    AllowedPattern: "[A-Za-z0-9]+"
+    ConstraintDescription: 20 to 41 letters and numbers.
+  InstanceType:
+    Type: String
+    Default: t3.small
+  DatabaseClass:
+    Type: String
+    Default: db.t4g.micro
+  UbuntuImage:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+
+Rules:
+  LondonOnly:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", eu-west-2]
+        AssertDescription: Switch AWS to the London region (eu-west-2) first, so UK data stays in the UK.
+
+Resources:
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Agrisiti UK web server
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        # GitHub's servers have no fixed address; sign-in is by key only
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 0.0.0.0/0 }
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Agrisiti UK database, reachable from the web server only
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !GetAtt WebSecurityGroup.GroupId
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: mysql
+      EngineVersion: "8.4.8"
+      EngineLifecycleSupport: open-source-rds-extended-support-disabled
+      DBInstanceClass: !Ref DatabaseClass
+      AllocatedStorage: "20"
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: agrisiti_uk
+      MasterUsername: agrisiti
+      MasterUserPassword: !Ref DatabasePassword
+      VPCSecurityGroups: [!GetAtt DatabaseSecurityGroup.GroupId]
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      CopyTagsToSnapshot: true
+      DeletionProtection: true
+      AutoMinorVersionUpgrade: true
+
+  WebServer:
+    Type: AWS::EC2::Instance
+    # Learners' uploads are on this server's disk
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ImageId: !Ref UbuntuImage
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyName
+      DisableApiTermination: true
+      SecurityGroupIds: [!GetAtt WebSecurityGroup.GroupId]
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 40, VolumeType: gp3, Encrypted: true, DeleteOnTermination: false }
+      Tags: [{ Key: Name, Value: agrisiti-uk }]
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      InstanceId: !Ref WebServer
+
+Outputs:
+  ServerAddress:
+    Description: GitHub secret UK_EC2_HOST, and the DNS record for uk-academy-backends.agrisiti.com
+    Value: !Ref Address
+  DatabaseHost:
+    Description: GitHub secret UK_DB_HOST
+    Value: !GetAtt Database.Endpoint.Address

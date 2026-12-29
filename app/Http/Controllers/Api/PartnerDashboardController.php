@@ -107,6 +107,12 @@ class PartnerDashboardController extends Controller
         $data = [];
         $orderedSections = array_filter(array_keys(config('partner_dashboard.sections')), fn ($key) => in_array($key, $granted, true));
 
+        // The programme workbooks (figures, jobs) are the Nigerian programme's
+        $uk = \App\Support\Region::scope() === \App\Support\Region::UK;
+        if ($uk) {
+            $orderedSections = array_diff($orderedSections, ['apprenticeships']);
+        }
+
         foreach ($orderedSections as $section) {
             $payload = match ($section) {
                 'platform_overview' => $this->platformOverview(),
@@ -127,7 +133,7 @@ class PartnerDashboardController extends Controller
             // Courses = catalogue only; student directory pages = list only (no programme KPI overlay).
             // Apprenticeships / Jobs hub uses TAGDEV jobs+enterprises workbooks only (ProgrammeJobsDataset).
             $skipProgrammeOverlay = in_array($section, ['reports', 'courses', 'learners', 'demographics', 'geography', 'apprenticeships'], true);
-            if (is_array($payload) && ! $skipProgrammeOverlay) {
+            if (is_array($payload) && ! $skipProgrammeOverlay && ! $uk) {
                 $payload = ProgrammeImpactDataset::applyFigures($payload, $section);
             }
 
@@ -1048,6 +1054,8 @@ class PartnerDashboardController extends Controller
 
         // Preferred: dedicated funder role.
         if ($user->role === 'partner') {
+            \App\Support\Region::limitRequestTo($user->region);
+
             return $user;
         }
 
@@ -1064,6 +1072,8 @@ class PartnerDashboardController extends Controller
                 if (! $user->name && $organisation->name) {
                     $user->name = $organisation->name;
                 }
+
+                \App\Support\Region::limitRequestTo($user->region);
 
                 return $user;
             }
